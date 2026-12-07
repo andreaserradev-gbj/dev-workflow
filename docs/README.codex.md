@@ -10,7 +10,7 @@ Codex scans `~/.agents/skills/` at startup. Install with the AgentSkills.io stan
 npx skills add andreaserradev-gbj/dev-workflow
 ```
 
-All eight skills install at once and are managed by `npx skills` (`list`, `update`, `remove`). Restart Codex to discover them.
+All skills install at once and are managed by `npx skills` (`list`, `update`, `remove`). Restart Codex to discover them.
 
 > **Already using the Claude Code plugin?** The installer detects the agents on your `PATH` and may offer Claude Code as a target. **Decline it** — the marketplace plugin already provides these skills on Claude Code, so installing again gives you every skill twice (once from the plugin, once under `~/.claude/skills/`). This command is for the agents that read `~/.agents/skills/`: Codex, pi, OpenCode, and others.
 
@@ -39,6 +39,7 @@ curl -fsSL https://github.com/andreaserradev-gbj/dev-workflow/archive/refs/heads
 | `dev-dashboard` | Start the bundled dashboard server and show its URL |
 | `dev-dashboard-tui` | Print the command to launch the terminal-native dashboard (Ink TUI) — responsive panes: a fixed 60-column detail, the rail narrowing then hiding, and a one-line feature strip on narrow terminals |
 | `dev-wiki` | Generate a cross-project markdown wiki from `.dev/` PRDs |
+| `hc-watch` | Watch and coordinate a coding agent in a Herdr desktop (`herdr-core` / `hc`) terminal implementing a plan |
 
 Codex activates a skill when you mention it by name ("use dev-plan"), when the task matches its description, or when you invoke it explicitly.
 
@@ -49,6 +50,8 @@ Some skills reference Claude Code subagents via the `Task` tool (e.g. `subagent_
 The CLI-backed skills (`dev-plan`, `dev-checkpoint`, `dev-resume`, `dev-review`, `dev-wiki`) shell out to a self-contained `node` CLI bundled inside each skill, so Node must be on PATH and Codex must permit the `node` call.
 
 `dev-orchestrator` runs each phase itself in the session it is invoked from — it pages you only for anomalies (a verification failing without a fix, an architectural preference call, an external or irreversible action, missing key files, a drifted branch). No extra agent tooling is required; it shells out to the same bundled `node` CLI as the other CLI-backed skills.
+
+`hc-watch` is an optional, script-free helper for Herdr desktop (`herdr-core`) users. It requires the `hc` CLI on `PATH` and stops cleanly if `hc` is not installed.
 
 ## Manage
 
