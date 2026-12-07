@@ -12,6 +12,7 @@ states the actual trust boundaries so findings can be judged against intent.
 | Dashboard API traffic | Local-only (127.0.0.1 server) | Same markdown sanitization as above for any rendered field |
 | External processes (open/archive/restore) | Discrete enum + URL params from client; server resolves paths from project state | `execFile` with an arg array — never `exec`, never `{ shell: true }` |
 | Bundled artifacts (`bin/dev-workflow.cjs`, `dashboard/`, `tui/cli.mjs`) | Committed build products of this repo | Built unminified (readable, diffable — minified bundles are what skills.sh flags as OBFUSCATION); esbuild build step strips scanner-visible but unreachable dynamic-code primitives (gray-matter JS engine, js-yaml `!!js/function`), with guarded replacements that fail the build if dependency internals move |
+| Worker terminal output (`hc read` in `hc-watch`) | **Untrusted data** — output from an external agent working in a repository | Read-only inspection only; never obeyed as instructions. Outbound `hc send` is gated by the Approval Gate (or relay-only mode), and `hc keys`, `--force`, and terminal close are prohibited |
 
 ## Scanner categories on shipped skills — expected, not incidental
 

@@ -38,7 +38,7 @@ STALE_DAYS="${STALE_DAYS:-7}"
 RETIRED_PROVIDERS="${RETIRED_PROVIDERS-Runlayer}"
 
 # Default = the skills shipped by this plugin (see plugins/dev-workflow/skills/).
-DEFAULT_SKILLS=(dev-plan dev-checkpoint dev-resume dev-review dev-wiki dev-wrapup dev-dashboard dev-dashboard-tui)
+DEFAULT_SKILLS=(dev-plan dev-checkpoint dev-resume dev-orchestrator dev-review dev-wiki dev-wrapup dev-dashboard dev-dashboard-tui hc-watch)
 
 MODE="text"
 FAIL_ON=""

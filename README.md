@@ -3,7 +3,7 @@
 # dev-workflow
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.44.0-green.svg)](.claude-plugin/marketplace.json)
+[![Version](https://img.shields.io/badge/version-1.45.0-green.svg)](.claude-plugin/marketplace.json)
 [![AgentSkills.io](https://img.shields.io/badge/standard-AgentSkills.io-purple.svg)](https://agentskills.io)
 
 **AI coding agents start every session from zero. Your architecture shouldn't.**
@@ -119,7 +119,7 @@ These agents discover skills from `~/.agents/skills/`. Install with the AgentSki
 npx skills add andreaserradev-gbj/dev-workflow
 ```
 
-All eight install at once, managed by `npx skills` (`list`, `update`, `remove`).
+All skills install at once, managed by `npx skills` (`list`, `update`, `remove`).
 
 > **Already using the Claude Code plugin?** The installer detects the agents on your `PATH` and may offer Claude Code as a target. **Decline it** — installing again gives you every skill twice (once from the plugin, once under `~/.claude/skills/`). This command is for the agents that read `~/.agents/skills/`.
 
@@ -337,6 +337,20 @@ dev-workflow wiki-index --generate --ensure .  # register this repo, then scan t
 ```
 
 `--ensure <root>` registers `<root>` into the config and scans the full set (what `/dev-wiki` uses); `--scan <dir>` is the power-user escape hatch that scans only `<dir>`.
+
+### `/hc-watch` — Supervise a Herdr desktop worker
+
+An optional, script-free helper for users running a worker coding agent inside a Herdr desktop (`herdr-core` / `hc`) terminal. While `/dev-orchestrator` executes every phase itself inside one herdr-free session, `/hc-watch` acts as a **read-only coordinator** over an external worker terminal:
+
+- Confirms `hc` sees a recognized agent state (`working`, `idle`, `done`, or `blocked`) and stops cleanly if `hc` is not installed
+- Waits via `hc wait` and reads `.dev/<feature>/` plans (with `— verify:` clauses and `⏸️ GATE` criteria) or any user-specified plan file
+- Independently runs each step's verification command in your repo before confirming progress
+- Routes replies through an explicit Approval Gate (with optional `relay-only` mode that gates every outbound `hc send`), and reviews the phase diff at the gate before reporting back
+
+```
+/hc-watch
+/hc-watch relay-only
+```
 
 ---
 
