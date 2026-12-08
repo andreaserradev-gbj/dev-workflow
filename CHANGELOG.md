@@ -463,6 +463,12 @@ Checkpoints and resumes are now powered by deterministic CLI commands instead of
 
 <!-- GITHUB-RELEASES-START -->
 
+## v1.45.0 - 2026-12-07
+
+### Added
+
+- **`/hc-watch` — watch and coordinate a Herdr desktop (`herdr-core` / `hc`) worker agent.** Optional, script-free helper skill for supervising a coding agent running in a Herdr desktop terminal against a `dev-plan` directory (`.dev/<feature>/`) or any plan file. Operates as a read-only coordinator: confirms `hc` reports a recognized agent state, waits via `hc wait`, independently runs each step's verification command in `<repo>`, gates outbound replies through an explicit Approval Gate (including optional relay-only mode), and reviews the phase diff against the plan before reporting back. Distinct from `/dev-orchestrator`, which remains in-session and herdr-free.
+
 ## v1.44.0 - 2026-10-22
 
 ### Changed
