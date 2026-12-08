@@ -3,7 +3,7 @@
 # dev-workflow
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.45.0-green.svg)](.claude-plugin/marketplace.json)
+[![Version](https://img.shields.io/badge/version-1.45.1-green.svg)](.claude-plugin/marketplace.json)
 [![AgentSkills.io](https://img.shields.io/badge/standard-AgentSkills.io-purple.svg)](https://agentskills.io)
 
 **AI coding agents start every session from zero. Your architecture shouldn't.**
@@ -344,7 +344,7 @@ An optional, script-free helper for users running a worker coding agent inside a
 
 - Confirms `hc` sees a recognized agent state (`working`, `idle`, `done`, or `blocked`) and stops cleanly if `hc` is not installed
 - Waits via `hc wait` and reads `.dev/<feature>/` plans (with `— verify:` clauses and `⏸️ GATE` criteria) or any user-specified plan file
-- Independently runs each step's verification command in your repo before confirming progress
+- Audits worker progress, visible command output, and git diffs for drift or errors — running a check itself only when evidence is missing, stale, or suspect
 - Routes replies through an explicit Approval Gate (with optional `relay-only` mode that gates every outbound `hc send`), and reviews the phase diff at the gate before reporting back
 
 ```
