@@ -4,6 +4,20 @@ All notable changes to this project should be documented in this file.
 
 <!-- LOCAL-RELEASES-START -->
 
+## v1.46.0 - 2026-12-10
+
+### Changed
+
+- **Core architecture deepening across `dev-workflow-core`, `dev-workflow-cli`, `dev-dashboard`, and `dev-dashboard-tui`.**
+  - **Config seam relocation & CLI bundle hygiene**: Moved `watchConfig` (`chokidar`) into `watcher.ts` (fixing its eager `CONFIG_PATH` default to lazy `getConfigPath()` and normalizing `scanDirs` before `expandHome`), quarantined server-only CLI/network flags (`parseCliArgs`, `loadConfig`, `validateScanDirs`, `'0.0.0.0'`, `DEV_DASHBOARD_HOST`) into `server-config.ts` on `dev-workflow-core/live`, merged `scan-dirs.ts` into chokidar-free `config.ts` on the main barrel (`.`), unified `~/.dev-wiki` defaults (`expandWikiDir`/`resolveWikiDir`) and per-platform `terminal` patch merging in `updateConfig`, and added an automated CLI bundle-hygiene gate in `tests/test-scripts.sh`.
+  - **`LivePortfolio` deepening & pass-through deletion**: Consolidated initial scanning, sorted `DashboardState`, `.dev/` watching, optional `watchConfig` reload, 5-minute sleep/wake diffing rescans, and dead-project pruning into `LivePortfolio` on `dev-workflow-core/live`; moved pure `sortProjects` (with `localeCompare` tie-breakers and `Number.isFinite` date guard) to `scanner.ts` on `.`; wired both the dashboard server (with a server-local terminal cache) and the TUI (with opt-in live `watchConfig` reload when `--scan` is omitted) to `LivePortfolio`; deleted all 5 dashboard server pass-through files plus audited duplicate parser/scanner tests and orphaned fixtures, ratcheting `KNIP_BASELINE_ISSUES` from `14` down to `7`.
+  - **Single-pass `inspectFeature`**: Consolidated `parseFeature`, `buildFeatureDetail`, `progress-summary`, `gate-check`, and `resume-context` onto a single-pass `inspectFeature` module (at most one `readdir` and one read per markdown file, eliminating up to 3× redundant sub-PRD reads per feature), locked behind pre-refactor golden `--json` characterization tests and cross-surface parity tests.
+
+### Fixed
+
+- **CLI `gate-check` and `progress-summary` drift**: `gate-check` now detects ranged master-plan sub-PRDs, surfaces sub-PRD parse warnings (capped at 20), and reports `allComplete: false` when additive-extension sub-PRDs still have pending steps; `progress-summary` includes additive-extension sub-PRD progress and applies `countsAuthoritative: false` suppression on redundant-hybrid sub-PRDs (while excluding additive-extension sub-PRDs).
+- **Three latent `watcher.ts` bugs**: `.dev` discovery now reuses `buildGlobPatterns` and ignores `**/.dev-archive/**`; startup `knownFeatures` seeding preserves the `archived` flag; rescan cleanup matches stored metadata directly instead of calling `parsePath(key)`.
+
 ## v1.45.1 - 2026-12-08
 
 ### Changed
