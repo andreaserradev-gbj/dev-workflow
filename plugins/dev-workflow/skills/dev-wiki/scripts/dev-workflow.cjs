@@ -10897,18 +10897,35 @@ function extractSnippet(text, term) {
   return snippet;
 }
 
-// ../dev-workflow-core/src/scan-dirs.ts
+// ../dev-workflow-core/src/config.ts
 var import_promises5 = require("fs/promises");
-var import_os = require("os");
 var import_path4 = require("path");
+var import_os = require("os");
+function getConfigDir() {
+  return (0, import_path4.join)(process.env.XDG_CONFIG_HOME ?? (0, import_path4.join)((0, import_os.homedir)(), ".config"), "dev-dashboard");
+}
+function getConfigPath() {
+  return (0, import_path4.join)(getConfigDir(), "config.json");
+}
+var CONFIG_DIR = getConfigDir();
+var CONFIG_PATH = getConfigPath();
+var DEFAULT_CONFIG = {
+  scanDirs: [],
+  port: 3141,
+  host: "127.0.0.1",
+  notifications: false,
+  scanDirsConfigured: false,
+  terminal: {}
+};
+var DEFAULT_PORT = DEFAULT_CONFIG.port;
 function expandHome(dir) {
   if (dir === "~") return (0, import_os.homedir)();
   if (dir.startsWith("~/")) return (0, import_path4.resolve)((0, import_os.homedir)(), dir.slice(2));
   return (0, import_path4.resolve)(dir);
 }
-function getDashboardConfigPath() {
-  const configHome = process.env.XDG_CONFIG_HOME ?? (0, import_path4.join)((0, import_os.homedir)(), ".config");
-  return (0, import_path4.join)(configHome, "dev-dashboard", "config.json");
+function expandWikiDir(wikiDir) {
+  const trimmed = typeof wikiDir === "string" ? wikiDir.trim() : "";
+  return expandHome(trimmed || (0, import_path4.join)((0, import_os.homedir)(), ".dev-wiki"));
 }
 async function resolveScanDirs(scanFlag) {
   if (scanFlag) return [expandHome(scanFlag)];
@@ -10917,7 +10934,7 @@ async function resolveScanDirs(scanFlag) {
   return [process.cwd()];
 }
 async function readDashboardScanDirs() {
-  const configPath = getDashboardConfigPath();
+  const configPath = getConfigPath();
   let raw;
   try {
     raw = await (0, import_promises5.readFile)(configPath, "utf-8");
@@ -10928,7 +10945,9 @@ async function readDashboardScanDirs() {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    console.warn(`Warning: dashboard config at ${configPath} is invalid JSON; falling back to cwd.`);
+    console.warn(
+      `Warning: dashboard config at ${configPath} is invalid JSON; falling back to cwd.`
+    );
     return [];
   }
   if (!parsed || typeof parsed !== "object") return [];
@@ -10936,9 +10955,8 @@ async function readDashboardScanDirs() {
   if (!Array.isArray(dirs)) return [];
   const out = [];
   const seen = /* @__PURE__ */ new Set();
-  for (const dir of dirs) {
-    if (typeof dir !== "string") continue;
-    const expanded = expandHome(dir.trim());
+  for (const dir of normalizeScanDirs(dirs)) {
+    const expanded = expandHome(dir);
     if (!expanded || seen.has(expanded)) continue;
     seen.add(expanded);
     out.push(expanded);
@@ -10947,7 +10965,7 @@ async function readDashboardScanDirs() {
 }
 async function ensureScanDir(root) {
   const expanded = expandHome(root);
-  const configPath = getDashboardConfigPath();
+  const configPath = getConfigPath();
   let parsed = {};
   try {
     const raw = await (0, import_promises5.readFile)(configPath, "utf-8");
@@ -10975,7 +10993,7 @@ async function ensureScanDir(root) {
 async function readDashboardWikiDir() {
   let raw;
   try {
-    raw = await (0, import_promises5.readFile)(getDashboardConfigPath(), "utf-8");
+    raw = await (0, import_promises5.readFile)(getConfigPath(), "utf-8");
   } catch {
     return null;
   }
@@ -10988,11 +11006,32 @@ async function readDashboardWikiDir() {
   if (!parsed || typeof parsed !== "object") return null;
   const wikiDir = parsed.wikiDir;
   if (typeof wikiDir !== "string") return null;
-  return expandHome(wikiDir.trim());
+  const trimmed = wikiDir.trim();
+  if (!trimmed) return null;
+  return expandHome(trimmed);
+}
+async function resolveWikiDir(outFlag = null) {
+  if (outFlag && outFlag.trim()) return expandHome(outFlag.trim());
+  const fromConfig = await readDashboardWikiDir();
+  if (fromConfig) return fromConfig;
+  return expandWikiDir();
 }
 function matchesProject(p, filter) {
   if (p.name === filter) return true;
   return p.path === expandHome(filter);
+}
+function normalizeScanDirs(scanDirs) {
+  if (!Array.isArray(scanDirs)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const normalized = [];
+  for (const dir of scanDirs) {
+    if (typeof dir !== "string") continue;
+    const trimmed = dir.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    normalized.push(trimmed);
+  }
+  return normalized;
 }
 
 // ../dev-workflow-core/src/feature-detail.ts
@@ -12033,8 +12072,6 @@ function printText2(hits, query) {
 }
 
 // src/commands/wiki-index.ts
-var import_os2 = require("os");
-var import_path15 = require("path");
 async function wikiIndex(args) {
   const { flags } = parseFlags(args);
   const json = flags.json === true;
@@ -12084,12 +12121,6 @@ async function wikiIndex(args) {
   }
   printText3(projects, wikiDir);
   return 0;
-}
-async function resolveWikiDir(outFlag) {
-  if (outFlag) return expandHome(outFlag);
-  const fromConfig = await readDashboardWikiDir();
-  if (fromConfig) return fromConfig;
-  return (0, import_path15.join)((0, import_os2.homedir)(), ".dev-wiki");
 }
 function countStats(projects) {
   let featureCount = 0;

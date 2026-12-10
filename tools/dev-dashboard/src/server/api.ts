@@ -1,27 +1,25 @@
 import { access, mkdir, readFile, rename } from 'fs/promises';
 import { dirname, join, resolve } from 'path';
 import { execFile as execFileCb } from 'node:child_process';
-import { homedir } from 'os';
 import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type {
-  DashboardConfig,
   DashboardConfigResponse,
   DashboardSearchHit,
   Project,
   ReportFeature,
   ReportResponse,
   SearchResponse,
-  TerminalConfig,
-  TerminalSetting,
 } from '../shared/types.js';
 import type { DashboardState } from './state.js';
 import {
   ConfigReadError,
-  expandHome,
+  expandWikiDir,
   getConfigPath,
   readStoredConfig,
   updateConfig,
+  type DashboardConfigPatch,
+  type TerminalConfigPatch,
 } from './config.js';
 import { buildFeatureDetail, searchFeatures } from 'dev-workflow-core';
 import { resolveTerminalCommand } from './terminal-presets.js';
@@ -86,7 +84,7 @@ export function registerApiRoutes(app: FastifyInstance, state: DashboardState): 
 
   app.get('/api/wiki', async (_request, reply) => {
     const config = await readStoredConfig();
-    const wikiDir = expandHome(config.wikiDir ?? join(homedir(), '.dev-wiki'));
+    const wikiDir = expandWikiDir(config.wikiDir);
 
     try {
       const [index, log] = await Promise.all([
@@ -261,11 +259,11 @@ export function registerApiRoutes(app: FastifyInstance, state: DashboardState): 
     Body: {
       notifications?: boolean;
       scanDirs?: string[];
-      terminal?: Partial<TerminalConfig>;
+      terminal?: TerminalConfigPatch;
     };
   }>('/api/config', async (request) => {
     const { notifications, scanDirs, terminal } = request.body ?? {};
-    const patch: Partial<DashboardConfig> = {};
+    const patch: DashboardConfigPatch = {};
     if (typeof notifications === 'boolean') {
       patch.notifications = notifications;
     }
@@ -273,22 +271,7 @@ export function registerApiRoutes(app: FastifyInstance, state: DashboardState): 
       patch.scanDirs = scanDirs;
     }
     if (terminal && typeof terminal === 'object' && !Array.isArray(terminal)) {
-      // Merge into existing terminal config so a save from one platform
-      // doesn't wipe out other platforms' settings — the multi-OS dotfile
-      // case from the design decisions.
-      const existing = await readStoredConfig();
-      const merged: TerminalConfig = { ...existing.terminal };
-      for (const platform of ['darwin', 'linux', 'win32'] as const) {
-        if (platform in terminal) {
-          const value = terminal[platform] as TerminalSetting | undefined;
-          if (value === undefined || value === null) {
-            delete merged[platform];
-          } else {
-            merged[platform] = value;
-          }
-        }
-      }
-      patch.terminal = merged;
+      patch.terminal = terminal;
     }
     const updated = await updateConfig(patch);
     state.setTerminal(updated.terminal);

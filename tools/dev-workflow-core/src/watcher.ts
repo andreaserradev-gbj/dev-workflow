@@ -1,6 +1,10 @@
 import chokidar from 'chokidar';
 import fg from 'fast-glob';
+import { readFile } from 'fs/promises';
 import { dirname, sep } from 'path';
+import type { CliOverrides, DashboardConfig } from './types.js';
+import { expandHome, getConfigPath, normalizeScanDirs } from './config.js';
+import { validateScanDirs } from './server-config.js';
 
 export interface WatcherCallbacks {
   onFeatureUpdated: (projectPath: string, featureName: string, archived: boolean) => void;
@@ -272,6 +276,61 @@ export async function createWatcher(
       timers.clear();
       pendingEvents.clear();
       await watcher.close();
+    },
+  };
+}
+
+export interface ConfigWatcher {
+  close: () => Promise<void>;
+}
+
+/**
+ * Watch the config file for changes and invoke the callback when scanDirs change.
+ * CLI overrides take precedence — if scanDirs were set via CLI, file changes are ignored.
+ */
+export function watchConfig(
+  cliOverrides: CliOverrides,
+  currentScanDirs: string[],
+  onScanDirsChanged: (newDirs: string[]) => void,
+  configPath: string = getConfigPath(),
+): ConfigWatcher {
+  let lastDirs = JSON.stringify(currentScanDirs);
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const watcher = chokidar.watch(configPath, {
+    ignoreInitial: true,
+    awaitWriteFinish: { stabilityThreshold: 200, pollInterval: 50 },
+  });
+
+  watcher.on('change', async () => {
+    if (cliOverrides.scan) return;
+
+    // Debounce rapid writes
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(async () => {
+      try {
+        const raw = await readFile(configPath, 'utf-8');
+        const fileConfig: Partial<DashboardConfig> = JSON.parse(raw);
+        const newDirs = normalizeScanDirs(fileConfig.scanDirs).map(expandHome);
+        const serialized = JSON.stringify(newDirs);
+        if (serialized !== lastDirs) {
+          lastDirs = serialized;
+          await validateScanDirs(newDirs);
+          onScanDirsChanged(newDirs);
+        }
+      } catch {
+        // Invalid JSON or read error — ignore until next change
+      }
+    }, 100);
+  });
+
+  return {
+    close: () => {
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
+      }
+      return watcher.close();
     },
   };
 }

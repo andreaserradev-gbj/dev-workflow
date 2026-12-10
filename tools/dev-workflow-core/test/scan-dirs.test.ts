@@ -8,7 +8,7 @@ import {
   readDashboardWikiDir,
   ensureScanDir,
   matchesProject,
-} from '../src/scan-dirs.js';
+} from '../src/config.js';
 
 // Each test runs against an isolated XDG_CONFIG_HOME so it never reads or
 // writes the real ~/.config/dev-dashboard/config.json on the machine.

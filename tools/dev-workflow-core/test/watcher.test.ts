@@ -1,8 +1,14 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm, unlink } from 'fs/promises';
-import { join } from 'path';
-import { tmpdir } from 'os';
-import { createWatcher, type Watcher, type WatcherCallbacks } from '../src/watcher.js';
+import { join, resolve } from 'path';
+import { homedir, tmpdir } from 'os';
+import {
+  createWatcher,
+  watchConfig,
+  type ConfigWatcher,
+  type Watcher,
+  type WatcherCallbacks,
+} from '../src/watcher.js';
 
 const MASTER_PLAN = `# test - Master Plan
 
@@ -332,5 +338,102 @@ describe('createWatcher', () => {
     await waitForEvents(500);
 
     expect(featureUpdated).toHaveLength(0);
+  });
+});
+
+describe('watchConfig', () => {
+  let xdgDir: string;
+  let origXdg: string | undefined;
+  let configWatcher: ConfigWatcher | null;
+
+  beforeEach(async () => {
+    origXdg = process.env.XDG_CONFIG_HOME;
+    xdgDir = await mkdtemp(join(tmpdir(), 'watch-config-xdg-'));
+    process.env.XDG_CONFIG_HOME = xdgDir;
+    configWatcher = null;
+  });
+
+  afterEach(async () => {
+    if (configWatcher) {
+      await configWatcher.close();
+      configWatcher = null;
+    }
+    if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = origXdg;
+    await rm(xdgDir, { recursive: true, force: true });
+  });
+
+  async function writeXdgConfig(content: string): Promise<string> {
+    const dir = join(xdgDir, 'dev-dashboard');
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, 'config.json');
+    await writeFile(file, content, 'utf-8');
+    return file;
+  }
+
+  it('resolves default configPath lazily from XDG_CONFIG_HOME and normalizes scanDirs before expandHome', async () => {
+    await writeXdgConfig(JSON.stringify({ scanDirs: ['/initial'] }));
+
+    const received: string[][] = [];
+    // Omit configPath so watchConfig must resolve getConfigPath() lazily from XDG_CONFIG_HOME.
+    configWatcher = watchConfig({}, ['/initial'], (dirs) => received.push(dirs));
+    await waitForEvents(300);
+
+    await writeXdgConfig(
+      JSON.stringify({
+        scanDirs: ['  ~/projects  ', '~/projects', 42, '', '/extra'],
+      }),
+    );
+    await waitForEvents(1000);
+
+    expect(received).toHaveLength(1);
+    expect(received[0]).toEqual([resolve(homedir(), 'projects'), resolve('/extra')]);
+  });
+
+  it('debounces rapid config writes into a single callback', async () => {
+    const file = await writeXdgConfig(JSON.stringify({ scanDirs: ['/start'] }));
+
+    const received: string[][] = [];
+    configWatcher = watchConfig({}, ['/start'], (dirs) => received.push(dirs), file);
+    await waitForEvents(300);
+
+    await writeFile(file, JSON.stringify({ scanDirs: ['/one'] }), 'utf-8');
+    await writeFile(file, JSON.stringify({ scanDirs: ['/two'] }), 'utf-8');
+    await writeFile(file, JSON.stringify({ scanDirs: ['/three'] }), 'utf-8');
+    await waitForEvents(1000);
+
+    expect(received).toHaveLength(1);
+    expect(received[0]).toEqual([resolve('/three')]);
+  });
+
+  it('honors --scan CLI override precedence and ignores config file edits', async () => {
+    const file = await writeXdgConfig(JSON.stringify({ scanDirs: ['/from-file'] }));
+
+    const received: string[][] = [];
+    configWatcher = watchConfig(
+      { scan: ['/cli-wins'] },
+      ['/cli-wins'],
+      (dirs) => received.push(dirs),
+      file,
+    );
+    await waitForEvents(300);
+
+    await writeFile(file, JSON.stringify({ scanDirs: ['/edited-file'] }), 'utf-8');
+    await waitForEvents(1000);
+
+    expect(received).toHaveLength(0);
+  });
+
+  it('ignores invalid JSON writes without invoking callback', async () => {
+    const file = await writeXdgConfig(JSON.stringify({ scanDirs: ['/valid'] }));
+
+    const received: string[][] = [];
+    configWatcher = watchConfig({}, ['/valid'], (dirs) => received.push(dirs), file);
+    await waitForEvents(300);
+
+    await writeFile(file, '{ not json', 'utf-8');
+    await waitForEvents(1000);
+
+    expect(received).toHaveLength(0);
   });
 });

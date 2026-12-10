@@ -1,11 +1,8 @@
-import { homedir } from 'os';
-import { join } from 'path';
 import {
   scanProjects,
   generateWiki,
-  expandHome,
-  readDashboardWikiDir,
   resolveScanDirs,
+  resolveWikiDir,
   ensureScanDir,
   type Project,
 } from 'dev-workflow-core';
@@ -69,17 +66,6 @@ export async function wikiIndex(args: string[]): Promise<number> {
 
   printText(projects, wikiDir);
   return 0;
-}
-
-// ─── Wiki-dir resolution ──────────────────────────────────────────
-
-async function resolveWikiDir(outFlag: string | null): Promise<string> {
-  if (outFlag) return expandHome(outFlag);
-
-  const fromConfig = await readDashboardWikiDir();
-  if (fromConfig) return fromConfig;
-
-  return join(homedir(), '.dev-wiki');
 }
 
 // ─── Output helpers ───────────────────────────────────────────────

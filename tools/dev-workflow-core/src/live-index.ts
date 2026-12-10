@@ -6,4 +6,5 @@
 // heavyweight runtime out of the consumers that must stay light.
 export * from './state.js';
 export * from './config.js';
+export * from './server-config.js';
 export * from './watcher.js';

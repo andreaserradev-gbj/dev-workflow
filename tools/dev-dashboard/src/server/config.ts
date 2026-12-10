@@ -7,8 +7,10 @@ export {
   parseCliArgs,
   watchConfig,
   ConfigReadError,
-  expandHome,
+  expandWikiDir,
   getConfigPath,
   readStoredConfig,
   updateConfig,
+  type DashboardConfigPatch,
+  type TerminalConfigPatch,
 } from 'dev-workflow-core/live';
