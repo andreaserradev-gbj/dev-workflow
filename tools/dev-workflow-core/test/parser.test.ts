@@ -5,7 +5,6 @@ import {
   parseMasterPlan,
   parseCheckpoint,
   parseSubPrd,
-  parseSubPrdsAsPhases,
   determineFeatureStatus,
   parseFeature,
   parseSessionLog,
@@ -572,41 +571,6 @@ describe('parseSubPrd', () => {
 
     expect(result).not.toBeNull();
     expect(result!.status).toBe('not-started');
-  });
-});
-
-// ─── Sub-PRD as Phases (gate fallback) ────────────────────────────
-
-describe('parseSubPrdsAsPhases', () => {
-  it('converts sub-PRDs to Phase entries with table-based status', async () => {
-    const phases = await parseSubPrdsAsPhases(resolve(FIXTURES, 'subprd-gate'));
-
-    expect(phases).toHaveLength(3);
-    expect(phases[0]).toMatchObject({ number: 1, title: 'Cloud Cleanup', status: 'complete' });
-    expect(phases[1]).toMatchObject({ number: 2, title: 'Config Cleanup', status: 'not-started' });
-    expect(phases[2]).toMatchObject({ number: 3, title: 'Code Removal', status: 'not-started' });
-  });
-
-  it('converts sub-PRDs to Phase entries with header-based status', async () => {
-    const phases = await parseSubPrdsAsPhases(resolve(FIXTURES, 'subprd-gate-no-table'));
-
-    expect(phases).toHaveLength(2);
-    expect(phases[0]).toMatchObject({ number: 1, title: 'Networking Cleanup', status: 'complete' });
-    expect(phases[1]).toMatchObject({ number: 2, title: 'Storage Cleanup', status: 'not-started' });
-  });
-
-  it('returns empty array when no sub-PRDs exist', async () => {
-    const phases = await parseSubPrdsAsPhases(resolve(FIXTURES, 'gate-feature'));
-    expect(phases).toHaveLength(0);
-  });
-
-  it('recognizes bare NN-<slug>.md sub-PRDs (no sub-prd- infix)', async () => {
-    const phases = await parseSubPrdsAsPhases(resolve(FIXTURES, 'master-range-subprds'));
-
-    // 01-alpha … 04-delta — all four, despite the bare naming.
-    expect(phases.map((p) => p.number)).toEqual([1, 2, 3, 4]);
-    expect(phases[0]).toMatchObject({ number: 1, title: 'Alpha', done: 2, total: 2, status: 'complete' });
-    expect(phases[1]).toMatchObject({ number: 2, title: 'Beta', done: 0, total: 2, status: 'not-started' });
   });
 });
 

@@ -1,13 +1,7 @@
 import { resolve } from 'path';
-import { readFile } from 'fs/promises';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import {
-  parseFeature,
-  parseCheckpoint,
-  parseSessionLog,
-  parseSessionDigest,
-} from 'dev-workflow-core';
+import { inspectFeature, parseSessionDigest } from 'dev-workflow-core';
 import type { SessionLogEntry, SessionDigest } from 'dev-workflow-core';
 import { resolveFeatureDir } from '../resolve.js';
 import { parseFlags } from '../index.js';
@@ -228,18 +222,22 @@ export async function resumeContext(args: string[]): Promise<number> {
   const featureName =
     (flags.feature as string | undefined) ?? featureDir.split('/').pop()!;
 
-  // Parallel: all independent data sources at once
-  const masterPlanPath = resolve(featureDir, '00-master-plan.md');
-  const [feature, checkpoint, allSessions, sessionDigest, currentBranch, currentUncommitted, masterContent] =
-    await Promise.all([
-      parseFeature(featureDir, featureName),
-      parseCheckpoint(resolve(featureDir, 'checkpoint.md')),
-      parseSessionLog(resolve(featureDir, 'session-log.md')),
-      parseSessionDigest(resolve(featureDir, 'session-digest.md')),
-      getCurrentBranch(),
-      hasUncommittedChanges(),
-      readFile(masterPlanPath, 'utf-8').catch(() => null),
-    ]);
+  // Parallel: single-pass feature inspection (master plan + checkpoint +
+  // session-log + raw master plan) alongside session-digest and git state.
+  const [inspection, sessionDigest, currentBranch, currentUncommitted] = await Promise.all([
+    inspectFeature(featureDir, {
+      name: featureName,
+      includeSessionLog: true,
+      includeRawMasterPlan: true,
+    }),
+    parseSessionDigest(resolve(featureDir, 'session-digest.md')),
+    getCurrentBranch(),
+    hasUncommittedChanges(),
+  ]);
+  const feature = inspection.feature;
+  const checkpoint = inspection.checkpoint;
+  const allSessions = inspection.sessionLog ?? [];
+  const masterContent = inspection.rawMasterPlan ?? null;
 
   // Compute validity
   const validity = computeValidity(
