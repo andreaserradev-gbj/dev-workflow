@@ -6890,8 +6890,8 @@ var require_pattern = __commonJS({
     }
     exports2.endsWithSlashGlobStar = endsWithSlashGlobStar;
     function isAffectDepthOfReadingPattern(pattern) {
-      const basename4 = path.basename(pattern);
-      return endsWithSlashGlobStar(pattern) || isStaticPattern(basename4);
+      const basename5 = path.basename(pattern);
+      return endsWithSlashGlobStar(pattern) || isStaticPattern(basename5);
     }
     exports2.isAffectDepthOfReadingPattern = isAffectDepthOfReadingPattern;
     function expandPatternsWithBraceExpansion(patterns) {
@@ -7527,7 +7527,7 @@ var require_async2 = __commonJS({
         readdirWithFileTypes(directory, settings, callback);
         return;
       }
-      readdir7(directory, settings, callback);
+      readdir5(directory, settings, callback);
     }
     exports2.read = read;
     function readdirWithFileTypes(directory, settings, callback) {
@@ -7576,7 +7576,7 @@ var require_async2 = __commonJS({
         });
       };
     }
-    function readdir7(directory, settings, callback) {
+    function readdir5(directory, settings, callback) {
       settings.fs.readdir(directory, (readdirError, names) => {
         if (readdirError !== null) {
           callFailureCallback(callback, readdirError);
@@ -7611,7 +7611,7 @@ var require_async2 = __commonJS({
         });
       });
     }
-    exports2.readdir = readdir7;
+    exports2.readdir = readdir5;
     function callFailureCallback(callback, error) {
       callback(error);
     }
@@ -7635,7 +7635,7 @@ var require_sync2 = __commonJS({
       if (!settings.stats && constants_1.IS_SUPPORT_READDIR_WITH_FILE_TYPES) {
         return readdirWithFileTypes(directory, settings);
       }
-      return readdir7(directory, settings);
+      return readdir5(directory, settings);
     }
     exports2.read = read;
     function readdirWithFileTypes(directory, settings) {
@@ -7660,7 +7660,7 @@ var require_sync2 = __commonJS({
       });
     }
     exports2.readdirWithFileTypes = readdirWithFileTypes;
-    function readdir7(directory, settings) {
+    function readdir5(directory, settings) {
       const names = settings.fs.readdirSync(directory);
       return names.map((name) => {
         const entryPath = common.joinPathSegments(directory, name, settings.pathSegmentSeparator);
@@ -7676,7 +7676,7 @@ var require_sync2 = __commonJS({
         return entry;
       });
     }
-    exports2.readdir = readdir7;
+    exports2.readdir = readdir5;
   }
 });
 
@@ -8034,41 +8034,41 @@ var require_queue = __commonJS({
       queue.drained = drained;
       return queue;
       function push(value) {
-        var p = new Promise(function(resolve14, reject) {
+        var p = new Promise(function(resolve11, reject) {
           pushCb(value, function(err, result) {
             if (err) {
               reject(err);
               return;
             }
-            resolve14(result);
+            resolve11(result);
           });
         });
         p.catch(noop);
         return p;
       }
       function unshift(value) {
-        var p = new Promise(function(resolve14, reject) {
+        var p = new Promise(function(resolve11, reject) {
           unshiftCb(value, function(err, result) {
             if (err) {
               reject(err);
               return;
             }
-            resolve14(result);
+            resolve11(result);
           });
         });
         p.catch(noop);
         return p;
       }
       function drained() {
-        var p = new Promise(function(resolve14) {
+        var p = new Promise(function(resolve11) {
           process.nextTick(function() {
             if (queue.idle()) {
-              resolve14();
+              resolve11();
             } else {
               var previousDrain = queue.drain;
               queue.drain = function() {
                 if (typeof previousDrain === "function") previousDrain();
-                resolve14();
+                resolve11();
                 queue.drain = previousDrain;
               };
             }
@@ -8554,9 +8554,9 @@ var require_stream3 = __commonJS({
         });
       }
       _getStat(filepath) {
-        return new Promise((resolve14, reject) => {
+        return new Promise((resolve11, reject) => {
           this._stat(filepath, this._fsStatSettings, (error, stats) => {
-            return error === null ? resolve14(stats) : reject(error);
+            return error === null ? resolve11(stats) : reject(error);
           });
         });
       }
@@ -8580,10 +8580,10 @@ var require_async5 = __commonJS({
         this._readerStream = new stream_1.default(this._settings);
       }
       dynamic(root, options) {
-        return new Promise((resolve14, reject) => {
+        return new Promise((resolve11, reject) => {
           this._walkAsync(root, options, (error, entries) => {
             if (error === null) {
-              resolve14(entries);
+              resolve11(entries);
             } else {
               reject(error);
             }
@@ -8593,10 +8593,10 @@ var require_async5 = __commonJS({
       async static(patterns, options) {
         const entries = [];
         const stream = this._readerStream.static(patterns, options);
-        return new Promise((resolve14, reject) => {
+        return new Promise((resolve11, reject) => {
           stream.once("error", reject);
           stream.on("data", (entry) => entries.push(entry));
-          stream.once("end", () => resolve14(entries));
+          stream.once("end", () => resolve11(entries));
         });
       }
     };
@@ -9273,8 +9273,8 @@ var STATUS_ORDER = {
 };
 
 // ../dev-workflow-core/src/parser.ts
-var import_promises = require("fs/promises");
-var import_path = require("path");
+var import_promises2 = require("fs/promises");
+var import_path2 = require("path");
 var import_gray_matter = __toESM(require_gray_matter(), 1);
 
 // ../dev-workflow-core/src/glyphs.ts
@@ -9312,6 +9312,185 @@ function firstGlyphInCell(cell) {
   return m ? m[1] : "";
 }
 
+// ../dev-workflow-core/src/feature-inspector.ts
+var import_promises = require("fs/promises");
+var import_path = require("path");
+async function inspectFeature(featureDir, options = {}) {
+  const name = options.name ?? (0, import_path.basename)(featureDir);
+  const includeCheckpoint = options.includeCheckpoint ?? true;
+  const includeSessionLog = options.includeSessionLog ?? false;
+  const includeRawMasterPlan = options.includeRawMasterPlan ?? false;
+  const now = options.now ?? /* @__PURE__ */ new Date();
+  let entries = [];
+  let dirReadable = true;
+  try {
+    entries = await (0, import_promises.readdir)(featureDir);
+  } catch {
+    dirReadable = false;
+  }
+  const isEmpty = !dirReadable || entries.length === 0 || entries.length === 1 && entries[0] === ".gitkeep";
+  const entrySet = new Set(entries);
+  const subPrdFiles = dirReadable ? entries.filter(isSubPrdFile).sort() : [];
+  const masterPlanPromise = entrySet.has("00-master-plan.md") ? (0, import_promises.readFile)((0, import_path.resolve)(featureDir, "00-master-plan.md"), "utf-8").then((raw) => ({
+    parsed: parseMasterPlanContent(raw, "00-master-plan.md"),
+    raw
+  })).catch(() => ({ parsed: null, raw: null })) : Promise.resolve({ parsed: null, raw: null });
+  const checkpointPromise = includeCheckpoint && entrySet.has("checkpoint.md") ? parseCheckpoint((0, import_path.resolve)(featureDir, "checkpoint.md")) : Promise.resolve(null);
+  const sessionLogPromise = includeSessionLog && entrySet.has("session-log.md") ? parseSessionLog((0, import_path.resolve)(featureDir, "session-log.md")) : Promise.resolve([]);
+  const subPrdsPromise = Promise.all(
+    subPrdFiles.map((file) => parseSubPrd((0, import_path.resolve)(featureDir, file)))
+  ).then((results) => results.filter((r) => r !== null));
+  const [{ parsed: masterPlan, raw: rawMaster }, checkpoint, sessionLogEntries, subPrdResults] = await Promise.all([masterPlanPromise, checkpointPromise, sessionLogPromise, subPrdsPromise]);
+  const planPhases = masterPlan?.phases ?? [];
+  const subPrdPhases = masterPlan ? subPrdResults.map(subPrdToPhase) : [];
+  const subPrdsAuthoritative = masterPlan !== null && subPrdPhases.length > planPhases.length;
+  const phases = subPrdsAuthoritative ? subPrdPhases : planPhases;
+  const subPrdDone = subPrdResults.reduce((sum, r) => sum + r.done, 0);
+  const subPrdTotal = subPrdResults.reduce((sum, r) => sum + r.total, 0);
+  const masterStepsComplete = masterPlan !== null && masterPlan.progress.total > 0 && masterPlan.progress.done === masterPlan.progress.total;
+  const additiveExtension = !subPrdsAuthoritative && masterStepsComplete && subPrdTotal > 0;
+  const redundantHybrid = !subPrdsAuthoritative && !additiveExtension && (masterPlan?.progress.total ?? 0) > 0;
+  const subPrds = subPrdResults.map((r) => {
+    const suppress = redundantHybrid && r.total > 0;
+    return {
+      id: r.id,
+      title: r.title,
+      done: r.done,
+      total: r.total,
+      status: suppress ? r.headerStatus ?? r.status : r.status,
+      steps: r.steps,
+      ...suppress ? { countsAuthoritative: false } : {}
+    };
+  });
+  let progress = masterPlan?.progress ?? null;
+  if (masterPlan) {
+    if (subPrdsAuthoritative) {
+      if (subPrdTotal > 0) {
+        progress = {
+          done: subPrdDone,
+          total: subPrdTotal,
+          percent: Math.round(subPrdDone / subPrdTotal * 100)
+        };
+      } else if (masterPlan.progress.total === 0 && phases.length > 0) {
+        const done = phases.filter((p) => p.status === "complete").length;
+        const total = phases.length;
+        progress = { done, total, percent: Math.round(done / total * 100) };
+      }
+    } else if (masterPlan.progress.total === 0) {
+      if (subPrdTotal > 0) {
+        progress = {
+          done: subPrdDone,
+          total: subPrdTotal,
+          percent: Math.round(subPrdDone / subPrdTotal * 100)
+        };
+      } else if (masterPlan.phases.length > 0) {
+        const done = masterPlan.phases.filter((p) => p.status === "complete").length;
+        const total = masterPlan.phases.length;
+        progress = { done, total, percent: Math.round(done / total * 100) };
+      }
+    } else if (additiveExtension) {
+      const done = masterPlan.progress.done + subPrdDone;
+      const total = masterPlan.progress.total + subPrdTotal;
+      progress = { done, total, percent: Math.round(done / total * 100) };
+    }
+  }
+  const allComplete = masterPlan !== null && progress !== null && progress.total > 0 && progress.done === progress.total && (phases.length === 0 || phases.every((p) => p.status === "complete"));
+  const hasCompleted = phases.some((p) => p.status === "complete");
+  const hasNotStarted = phases.some((p) => p.status === "not-started");
+  const hasInProgress = phases.some((p) => p.status === "in-progress");
+  const atGate = !allComplete && hasCompleted && hasNotStarted && !hasInProgress;
+  let completedPhase = null;
+  let nextPhase = null;
+  if (atGate) {
+    const completedPhases = phases.filter((p) => p.status === "complete");
+    const last = completedPhases[completedPhases.length - 1];
+    completedPhase = { number: last.number, title: last.title };
+    const next = phases.find((p) => p.status === "not-started");
+    if (next) {
+      nextPhase = { number: next.number, title: next.title };
+    }
+  }
+  const gate = {
+    atGate,
+    allComplete,
+    completedPhase,
+    nextPhase
+  };
+  const status = determineFeatureStatus({
+    hasMasterPlan: masterPlan !== null,
+    allComplete,
+    checkpointDate: checkpoint?.checkpointed ?? null,
+    lastUpdated: masterPlan?.lastUpdated ?? null,
+    now,
+    isEmpty: isEmpty && masterPlan === null && checkpoint === null,
+    atGate,
+    progressDone: progress?.done
+  });
+  let currentPhase = null;
+  if (masterPlan) {
+    const active = phases.find((p) => p.status === "in-progress") ?? phases.find((p) => p.status === "not-started");
+    if (active) {
+      currentPhase = {
+        number: active.number,
+        total: phases.length,
+        title: active.title
+      };
+    } else if (!allComplete) {
+      const subActive = subPrdPhases.find((p) => p.status === "in-progress") ?? subPrdPhases.find((p) => p.status === "not-started");
+      if (subActive) {
+        currentPhase = {
+          number: subActive.number,
+          total: subPrdPhases.length,
+          title: subActive.title
+        };
+      }
+    }
+  }
+  const warnings = capWarnings([
+    ...masterPlan?.warnings ?? [],
+    ...subPrdResults.flatMap((r) => r.warnings ?? [])
+  ]);
+  const feature = {
+    name,
+    status,
+    progress,
+    currentPhase,
+    lastCheckpoint: checkpoint?.checkpointed ?? null,
+    created: masterPlan?.created ?? null,
+    lastUpdated: masterPlan?.lastUpdated ?? null,
+    nextAction: checkpoint?.nextAction ?? null,
+    branch: checkpoint?.branch ?? null,
+    summary: masterPlan?.summary ?? null,
+    tags: masterPlan ? mergeTags(masterPlan.tags, masterPlan.keywordTags) : [],
+    ...warnings.length > 0 ? { warnings } : {}
+  };
+  return {
+    feature,
+    masterPlan,
+    checkpoint,
+    phases,
+    subPrds,
+    progress,
+    gate,
+    currentPhase,
+    status,
+    ...warnings.length > 0 ? { warnings } : {},
+    sessionLog: includeSessionLog && sessionLogEntries.length > 0 ? sessionLogEntries : null,
+    ...includeRawMasterPlan ? { rawMasterPlan: rawMaster } : {}
+  };
+}
+function mergeTags(primary, secondary) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const tag of [...primary, ...secondary]) {
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+  }
+  return out;
+}
+
 // ../dev-workflow-core/src/parser.ts
 function normalizeEmoji(text) {
   return text.replace(/:white_check_mark:/g, "\u2705").replace(/:white_large_square:/g, "\u2B1C").replace(/:next_track_button:|:track_next:/g, "\u23ED\uFE0F").replace(/:stop_button:/g, "\u23F9\uFE0F");
@@ -9319,14 +9498,17 @@ function normalizeEmoji(text) {
 async function parseMasterPlan(filePath) {
   let content;
   try {
-    content = await (0, import_promises.readFile)(filePath, "utf-8");
+    content = await (0, import_promises2.readFile)(filePath, "utf-8");
   } catch {
     return null;
   }
+  return parseMasterPlanContent(content, (0, import_path2.basename)(filePath));
+}
+function parseMasterPlanContent(content, fileName) {
   const summary = extractSummary(content);
   const lastUpdated = extractFrontmatterField(content, "Last Updated");
   const created = extractFrontmatterField(content, "Created");
-  const { phases, warnings } = extractPhases(content, (0, import_path.basename)(filePath));
+  const { phases, warnings } = extractPhases(content, fileName);
   let done = 0;
   let total = 0;
   for (const phase of phases) {
@@ -9347,17 +9529,6 @@ async function parseMasterPlan(filePath) {
     // Omitted entirely when empty so healthy features' payloads keep their shape.
     ...warnings.length > 0 ? { warnings } : {}
   };
-}
-function mergeTags(primary, secondary) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const tag of [...primary, ...secondary]) {
-    const key = tag.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(tag);
-  }
-  return out;
 }
 function extractFrontmatterTags(content) {
   let data;
@@ -9744,7 +9915,7 @@ function extractInlineStatusMarker(section) {
 async function parseCheckpoint(filePath) {
   let content;
   try {
-    content = await (0, import_promises.readFile)(filePath, "utf-8");
+    content = await (0, import_promises2.readFile)(filePath, "utf-8");
   } catch {
     return null;
   }
@@ -9855,11 +10026,11 @@ function extractContinuationPromptFromBody(body) {
 async function parseSubPrd(filePath) {
   let content;
   try {
-    content = normalizeEmoji(await (0, import_promises.readFile)(filePath, "utf-8"));
+    content = normalizeEmoji(await (0, import_promises2.readFile)(filePath, "utf-8"));
   } catch {
     return null;
   }
-  const id = (0, import_path.basename)(filePath, ".md");
+  const id = (0, import_path2.basename)(filePath, ".md");
   const titleMatch = content.match(/^#\s+Sub-PRD:\s*(.+)/m);
   const title = titleMatch ? titleMatch[1].trim() : id;
   const steps = [];
@@ -9882,7 +10053,7 @@ async function parseSubPrd(filePath) {
         step.unrecognizedMarker = marker;
         warnings.push(
           unrecognizedMarkerWarning(
-            `\`${(0, import_path.basename)(filePath)}\` step ${step.number}`,
+            `\`${(0, import_path2.basename)(filePath)}\` step ${step.number}`,
             marker,
             rowMatch[3]
           )
@@ -9956,91 +10127,8 @@ function determineFeatureStatus(input) {
   return "stale";
 }
 async function parseFeature(featureDir, name) {
-  const isEmpty = await isEmptyFeatureDir(featureDir);
-  const masterPlan = await parseMasterPlan((0, import_path.resolve)(featureDir, "00-master-plan.md"));
-  const checkpoint = await parseCheckpoint((0, import_path.resolve)(featureDir, "checkpoint.md"));
-  const planPhases = masterPlan?.phases ?? [];
-  const subPrdPhases = masterPlan ? await parseSubPrdsAsPhases(featureDir) : [];
-  const subPrdsAuthoritative = subPrdPhases.length > planPhases.length;
-  const effectivePhases = subPrdsAuthoritative ? subPrdPhases : planPhases;
-  let progress = masterPlan?.progress ?? null;
-  if (masterPlan && subPrdsAuthoritative) {
-    const done = subPrdPhases.reduce((sum, p) => sum + p.done, 0);
-    const total = subPrdPhases.reduce((sum, p) => sum + p.total, 0);
-    if (total > 0) {
-      progress = { done, total, percent: Math.round(done / total * 100) };
-    }
-  } else if (masterPlan && masterPlan.progress.total === 0) {
-    const subPrdProgress = await aggregateSubPrdProgress(featureDir);
-    if (subPrdProgress && subPrdProgress.total > 0) {
-      progress = subPrdProgress;
-    } else if (masterPlan.phases.length > 0) {
-      const done = masterPlan.phases.filter((p) => p.status === "complete").length;
-      const total = masterPlan.phases.length;
-      progress = { done, total, percent: Math.round(done / total * 100) };
-    }
-  } else if (masterPlan && masterPlan.progress.total > 0 && masterPlan.progress.done === masterPlan.progress.total) {
-    const subPrdProgress = await aggregateSubPrdProgress(featureDir);
-    if (subPrdProgress && subPrdProgress.total > 0) {
-      const done = masterPlan.progress.done + subPrdProgress.done;
-      const total = masterPlan.progress.total + subPrdProgress.total;
-      progress = { done, total, percent: Math.round(done / total * 100) };
-    }
-  }
-  const allComplete = progress !== null && progress.total > 0 && progress.done === progress.total;
-  const atGate = !allComplete && effectivePhases.some((p) => p.status === "complete") && effectivePhases.some((p) => p.status === "not-started") && !effectivePhases.some((p) => p.status === "in-progress");
-  const status = determineFeatureStatus({
-    hasMasterPlan: masterPlan !== null,
-    allComplete,
-    checkpointDate: checkpoint?.checkpointed ?? null,
-    lastUpdated: masterPlan?.lastUpdated ?? null,
-    now: /* @__PURE__ */ new Date(),
-    isEmpty: isEmpty && masterPlan === null && checkpoint === null,
-    atGate,
-    progressDone: progress?.done
-  });
-  let currentPhase = null;
-  if (masterPlan) {
-    const inProgress = effectivePhases.find((p) => p.status === "in-progress");
-    const notStarted = effectivePhases.find((p) => p.status === "not-started");
-    const active = inProgress || notStarted;
-    if (active) {
-      currentPhase = {
-        number: active.number,
-        total: effectivePhases.length,
-        title: active.title
-      };
-    } else if (!allComplete) {
-      const subActive = subPrdPhases.find((p) => p.status === "in-progress") ?? subPrdPhases.find((p) => p.status === "not-started");
-      if (subActive) {
-        currentPhase = {
-          number: subActive.number,
-          total: subPrdPhases.length,
-          title: subActive.title
-        };
-      }
-    }
-  }
-  const warnings = capWarnings([
-    ...masterPlan?.warnings ?? [],
-    ...await collectSubPrdWarnings(featureDir)
-  ]);
-  return {
-    name,
-    status,
-    progress,
-    currentPhase,
-    lastCheckpoint: checkpoint?.checkpointed ?? null,
-    created: masterPlan?.created ?? null,
-    lastUpdated: masterPlan?.lastUpdated ?? null,
-    nextAction: checkpoint?.nextAction ?? null,
-    branch: checkpoint?.branch ?? null,
-    summary: masterPlan?.summary ?? null,
-    // Frontmatter tags (authoritative, first) unioned with derived keyword tags.
-    tags: masterPlan ? mergeTags(masterPlan.tags, masterPlan.keywordTags) : [],
-    // Key omitted when empty so healthy features' payloads keep their shape.
-    ...warnings.length > 0 ? { warnings } : {}
-  };
+  const inspection = await inspectFeature(featureDir, { name });
+  return inspection.feature;
 }
 function isSubPrdFile(name) {
   const match = /^(\d+)-.+\.md$/i.exec(name);
@@ -10061,60 +10149,10 @@ function capWarnings(warnings, max = MAX_WARNINGS) {
   if (warnings.length <= max) return warnings;
   return [...warnings.slice(0, max), `\u2026and ${warnings.length - max} more`];
 }
-async function collectSubPrdWarnings(featureDir) {
-  try {
-    const entries = await (0, import_promises.readdir)(featureDir);
-    const subPrdFiles = entries.filter(isSubPrdFile).sort();
-    if (subPrdFiles.length === 0) return [];
-    const warnings = [];
-    for (const file of subPrdFiles) {
-      const result = await parseSubPrd((0, import_path.resolve)(featureDir, file));
-      if (result?.warnings) warnings.push(...result.warnings);
-    }
-    return warnings;
-  } catch {
-    return [];
-  }
-}
-async function aggregateSubPrdProgress(featureDir) {
-  try {
-    const entries = await (0, import_promises.readdir)(featureDir);
-    const subPrdFiles = entries.filter(isSubPrdFile).sort();
-    if (subPrdFiles.length === 0) return null;
-    let done = 0;
-    let total = 0;
-    for (const file of subPrdFiles) {
-      const result = await parseSubPrd((0, import_path.resolve)(featureDir, file));
-      if (result) {
-        done += result.done;
-        total += result.total;
-      }
-    }
-    const percent = total > 0 ? Math.round(done / total * 100) : 0;
-    return { done, total, percent };
-  } catch {
-    return null;
-  }
-}
-async function parseSubPrdsAsPhases(featureDir) {
-  try {
-    const entries = await (0, import_promises.readdir)(featureDir);
-    const subPrdFiles = entries.filter(isSubPrdFile).sort();
-    if (subPrdFiles.length === 0) return [];
-    const phases = [];
-    for (const file of subPrdFiles) {
-      const result = await parseSubPrd((0, import_path.resolve)(featureDir, file));
-      if (result) phases.push(subPrdToPhase(result));
-    }
-    return phases;
-  } catch {
-    return [];
-  }
-}
 async function parseSessionLog(filePath) {
   let content;
   try {
-    content = await (0, import_promises.readFile)(filePath, "utf-8");
+    content = await (0, import_promises2.readFile)(filePath, "utf-8");
   } catch {
     return [];
   }
@@ -10159,7 +10197,7 @@ async function parseSessionLog(filePath) {
 async function parseSessionDigest(filePath) {
   let content;
   try {
-    content = await (0, import_promises.readFile)(filePath, "utf-8");
+    content = await (0, import_promises2.readFile)(filePath, "utf-8");
   } catch {
     return null;
   }
@@ -10175,19 +10213,11 @@ async function parseSessionDigest(filePath) {
   const decisions = extractXmlListItems(content, "decisions");
   return { sessionCount, consolidatedThrough, generated, aggregate, decisions };
 }
-async function isEmptyFeatureDir(dirPath) {
-  try {
-    const entries = await (0, import_promises.readdir)(dirPath);
-    return entries.length === 0 || entries.length === 1 && entries[0] === ".gitkeep";
-  } catch {
-    return true;
-  }
-}
 
 // ../dev-workflow-core/src/scanner.ts
 var import_fast_glob = __toESM(require_out4(), 1);
-var import_promises2 = require("fs/promises");
-var import_path2 = require("path");
+var import_promises3 = require("fs/promises");
+var import_path3 = require("path");
 var DEFAULT_MAX_DEPTH = 3;
 async function scanProjects(scanDirs, options = {}) {
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
@@ -10207,12 +10237,12 @@ async function scanProjects(scanDirs, options = {}) {
       continue;
     }
     for (const devDir of devDirs) {
-      const projectDir = (0, import_path2.dirname)(devDir);
+      const projectDir = (0, import_path3.dirname)(devDir);
       const featureDirs = await readSubdirNames(devDir);
       if (featureDirs.length === 0) continue;
       const project = getOrCreateProject(projectMap, projectDir);
       for (const featureName of featureDirs) {
-        const featurePath = (0, import_path2.resolve)(devDir, featureName);
+        const featurePath = (0, import_path3.resolve)(devDir, featureName);
         const feature = await parseFeature(featurePath, featureName);
         project.features.push(feature);
       }
@@ -10232,14 +10262,14 @@ async function scanProjects(scanDirs, options = {}) {
       continue;
     }
     for (const archiveDir of archiveDirs) {
-      const projectDir = (0, import_path2.dirname)(archiveDir);
+      const projectDir = (0, import_path3.dirname)(archiveDir);
       const featureDirs = await readSubdirNames(archiveDir);
       if (featureDirs.length === 0) continue;
       const project = getOrCreateProject(projectMap, projectDir);
       const activeNames = new Set(project.features.map((f) => f.name));
       for (const featureName of featureDirs) {
         if (activeNames.has(featureName)) continue;
-        const featurePath = (0, import_path2.resolve)(archiveDir, featureName);
+        const featurePath = (0, import_path3.resolve)(archiveDir, featureName);
         const feature = await parseFeature(featurePath, featureName);
         feature.status = "archived";
         project.features.push(feature);
@@ -10251,7 +10281,7 @@ async function scanProjects(scanDirs, options = {}) {
 }
 async function readSubdirNames(dir) {
   try {
-    const entries = await (0, import_promises2.readdir)(dir, { withFileTypes: true });
+    const entries = await (0, import_promises3.readdir)(dir, { withFileTypes: true });
     return entries.filter((e) => e.isDirectory()).map((e) => e.name);
   } catch {
     return [];
@@ -10259,7 +10289,7 @@ async function readSubdirNames(dir) {
 }
 function getOrCreateProject(projectMap, projectDir) {
   const existing = projectMap.get(projectDir);
-  return existing ?? { name: (0, import_path2.basename)(projectDir), path: projectDir, features: [] };
+  return existing ?? { name: (0, import_path3.basename)(projectDir), path: projectDir, features: [] };
 }
 function buildGlobPatterns(maxDepth, dirName = ".dev") {
   const patterns = [];
@@ -10269,9 +10299,33 @@ function buildGlobPatterns(maxDepth, dirName = ".dev") {
   }
   return patterns;
 }
+function sortProjects(projects) {
+  return projects.map((p) => ({
+    ...p,
+    features: [...p.features].sort((a, b) => {
+      const statusDelta = (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99);
+      if (statusDelta !== 0) return statusDelta;
+      return a.name.localeCompare(b.name);
+    })
+  })).sort((a, b) => {
+    const aDate = latestCheckpointMs(a);
+    const bDate = latestCheckpointMs(b);
+    if (aDate !== bDate) return bDate - aDate;
+    return a.name.localeCompare(b.name);
+  });
+}
+function latestCheckpointMs(project) {
+  let max = 0;
+  for (const f of project.features) {
+    if (!f.lastCheckpoint) continue;
+    const t = new Date(f.lastCheckpoint).getTime();
+    if (Number.isFinite(t) && t > max) max = t;
+  }
+  return max;
+}
 
 // ../dev-workflow-core/src/writer.ts
-var import_promises3 = require("fs/promises");
+var import_promises4 = require("fs/promises");
 var import_gray_matter2 = __toESM(require_gray_matter(), 1);
 async function writeCheckpoint(filePath, data) {
   const frontmatter = {};
@@ -10340,7 +10394,7 @@ ${data.continuationPrompt}
 `;
   }
   const output = import_gray_matter2.default.stringify(body, frontmatter);
-  await (0, import_promises3.writeFile)(filePath, output, "utf-8");
+  await (0, import_promises4.writeFile)(filePath, output, "utf-8");
 }
 async function writeSessionDigest(filePath, data) {
   const frontmatter = {
@@ -10360,7 +10414,7 @@ ${data.aggregate}
     body += "</decisions>";
   }
   const output = import_gray_matter2.default.stringify(body, frontmatter);
-  await (0, import_promises3.writeFile)(filePath, output, "utf-8");
+  await (0, import_promises4.writeFile)(filePath, output, "utf-8");
 }
 function unwritableMarkerError(step, filePath, marker, cell) {
   let what;
@@ -10376,7 +10430,7 @@ function unwritableMarkerError(step, filePath, marker, cell) {
   );
 }
 async function updateStatus(filePath, target, marker) {
-  const original = await (0, import_promises3.readFile)(filePath, "utf-8");
+  const original = await (0, import_promises4.readFile)(filePath, "utf-8");
   const normalized = normalizeEmoji(original);
   const lines = normalized.split("\n");
   const phaseRegex = /^#{2,3}\s*Phase\s+(\d+)/i;
@@ -10506,7 +10560,7 @@ async function updateStatus(filePath, target, marker) {
   const newContent = lines.join("\n");
   const fileModified = newContent !== original;
   if (fileModified) {
-    await (0, import_promises3.writeFile)(filePath, newContent, "utf-8");
+    await (0, import_promises4.writeFile)(filePath, newContent, "utf-8");
   }
   return {
     changed: fileModified,
@@ -10562,8 +10616,8 @@ function updateSubPrdStatusField(lines, marker) {
 }
 
 // ../dev-workflow-core/src/wiki.ts
-var import_promises4 = require("fs/promises");
-var import_path3 = require("path");
+var import_promises5 = require("fs/promises");
+var import_path4 = require("path");
 var import_fs = require("fs");
 
 // ../dev-workflow-core/src/wiki-templates.ts
@@ -10732,9 +10786,9 @@ function compareDatesDesc(a, b) {
 
 // ../dev-workflow-core/src/wiki.ts
 async function generateWiki(projects, outputDir, options) {
-  const projectsDir = (0, import_path3.join)(outputDir, "projects");
-  await (0, import_promises4.mkdir)(projectsDir, { recursive: true });
-  const currentPaths = new Set(projects.map((p) => (0, import_path3.resolve)(p.path)));
+  const projectsDir = (0, import_path4.join)(outputDir, "projects");
+  await (0, import_promises5.mkdir)(projectsDir, { recursive: true });
+  const currentPaths = new Set(projects.map((p) => (0, import_path4.resolve)(p.path)));
   const knownRoots = await discoverExistingRoots(projectsDir);
   const rootsToRescan = [...knownRoots].filter((root) => !currentPaths.has(root));
   const rescanned = rootsToRescan.length > 0 ? await scanProjects(rootsToRescan) : [];
@@ -10744,11 +10798,11 @@ async function generateWiki(projects, outputDir, options) {
   const allProjects = Array.from(unionByName.values());
   const expectedLinks = /* @__PURE__ */ new Set();
   for (const project of allProjects) {
-    const devTarget = (0, import_path3.join)(project.path, ".dev");
+    const devTarget = (0, import_path4.join)(project.path, ".dev");
     const linkName = project.name;
     expectedLinks.add(linkName);
     await ensureSymlink(projectsDir, linkName, devTarget);
-    const archiveTarget = (0, import_path3.join)(project.path, ".dev-archive");
+    const archiveTarget = (0, import_path4.join)(project.path, ".dev-archive");
     if ((0, import_fs.existsSync)(archiveTarget)) {
       const archiveLinkName = `${project.name}--archive`;
       expectedLinks.add(archiveLinkName);
@@ -10757,16 +10811,16 @@ async function generateWiki(projects, outputDir, options) {
   }
   await removeStaleSymlinks(projectsDir, expectedLinks);
   const generated = (/* @__PURE__ */ new Date()).toISOString();
-  await (0, import_promises4.writeFile)((0, import_path3.join)(outputDir, "index.md"), buildIndexPage(allProjects, generated));
-  await (0, import_promises4.writeFile)((0, import_path3.join)(outputDir, "log.md"), buildLogPage(allProjects, generated));
+  await (0, import_promises5.writeFile)((0, import_path4.join)(outputDir, "index.md"), buildIndexPage(allProjects, generated));
+  await (0, import_promises5.writeFile)((0, import_path4.join)(outputDir, "log.md"), buildLogPage(allProjects, generated));
   if (options?.includeReadme) {
-    await (0, import_promises4.writeFile)((0, import_path3.join)(outputDir, "README.md"), buildReadmePage());
+    await (0, import_promises5.writeFile)((0, import_path4.join)(outputDir, "README.md"), buildReadmePage());
   }
   if (options?.initObsidian) {
-    const obsidianDir = (0, import_path3.join)(outputDir, ".obsidian");
+    const obsidianDir = (0, import_path4.join)(outputDir, ".obsidian");
     if (!(0, import_fs.existsSync)(obsidianDir)) {
-      await (0, import_promises4.mkdir)(obsidianDir, { recursive: true });
-      await (0, import_promises4.writeFile)((0, import_path3.join)(obsidianDir, "app.json"), buildObsidianAppConfig());
+      await (0, import_promises5.mkdir)(obsidianDir, { recursive: true });
+      await (0, import_promises5.writeFile)((0, import_path4.join)(obsidianDir, "app.json"), buildObsidianAppConfig());
     }
   }
 }
@@ -10774,58 +10828,58 @@ async function discoverExistingRoots(projectsDir) {
   const roots = /* @__PURE__ */ new Set();
   let entries;
   try {
-    entries = await (0, import_promises4.readdir)(projectsDir);
+    entries = await (0, import_promises5.readdir)(projectsDir);
   } catch {
     return roots;
   }
   for (const entry of entries) {
-    const linkPath = (0, import_path3.join)(projectsDir, entry);
+    const linkPath = (0, import_path4.join)(projectsDir, entry);
     let target;
     try {
-      const stats = await (0, import_promises4.lstat)(linkPath);
+      const stats = await (0, import_promises5.lstat)(linkPath);
       if (!stats.isSymbolicLink()) continue;
-      target = (0, import_path3.resolve)(projectsDir, await (0, import_promises4.readlink)(linkPath));
+      target = (0, import_path4.resolve)(projectsDir, await (0, import_promises5.readlink)(linkPath));
     } catch {
       continue;
     }
     if (!(0, import_fs.existsSync)(target)) continue;
-    const base = (0, import_path3.basename)(target);
+    const base = (0, import_path4.basename)(target);
     if (base === ".dev" || base === ".dev-archive") {
-      roots.add((0, import_path3.dirname)(target));
+      roots.add((0, import_path4.dirname)(target));
     }
   }
   return roots;
 }
 async function ensureSymlink(parentDir, linkName, target) {
-  const linkPath = (0, import_path3.join)(parentDir, linkName);
-  const absTarget = (0, import_path3.resolve)(target);
+  const linkPath = (0, import_path4.join)(parentDir, linkName);
+  const absTarget = (0, import_path4.resolve)(target);
   try {
-    const stats = await (0, import_promises4.lstat)(linkPath);
+    const stats = await (0, import_promises5.lstat)(linkPath);
     if (stats.isSymbolicLink()) {
-      const currentTarget = await (0, import_promises4.readlink)(linkPath);
-      if ((0, import_path3.resolve)(parentDir, currentTarget) === absTarget) return;
-      await (0, import_promises4.unlink)(linkPath);
+      const currentTarget = await (0, import_promises5.readlink)(linkPath);
+      if ((0, import_path4.resolve)(parentDir, currentTarget) === absTarget) return;
+      await (0, import_promises5.unlink)(linkPath);
     } else {
       return;
     }
   } catch {
   }
-  await (0, import_promises4.symlink)(absTarget, linkPath);
+  await (0, import_promises5.symlink)(absTarget, linkPath);
 }
 async function removeStaleSymlinks(projectsDir, expectedLinks) {
   let entries;
   try {
-    entries = await (0, import_promises4.readdir)(projectsDir);
+    entries = await (0, import_promises5.readdir)(projectsDir);
   } catch {
     return;
   }
   for (const entry of entries) {
     if (expectedLinks.has(entry)) continue;
-    const entryPath = (0, import_path3.join)(projectsDir, entry);
+    const entryPath = (0, import_path4.join)(projectsDir, entry);
     try {
-      const stats = await (0, import_promises4.lstat)(entryPath);
+      const stats = await (0, import_promises5.lstat)(entryPath);
       if (stats.isSymbolicLink()) {
-        await (0, import_promises4.unlink)(entryPath);
+        await (0, import_promises5.unlink)(entryPath);
       }
     } catch {
     }
@@ -10897,18 +10951,35 @@ function extractSnippet(text, term) {
   return snippet;
 }
 
-// ../dev-workflow-core/src/scan-dirs.ts
-var import_promises5 = require("fs/promises");
+// ../dev-workflow-core/src/config.ts
+var import_promises6 = require("fs/promises");
+var import_path5 = require("path");
 var import_os = require("os");
-var import_path4 = require("path");
+function getConfigDir() {
+  return (0, import_path5.join)(process.env.XDG_CONFIG_HOME ?? (0, import_path5.join)((0, import_os.homedir)(), ".config"), "dev-dashboard");
+}
+function getConfigPath() {
+  return (0, import_path5.join)(getConfigDir(), "config.json");
+}
+var CONFIG_DIR = getConfigDir();
+var CONFIG_PATH = getConfigPath();
+var DEFAULT_CONFIG = {
+  scanDirs: [],
+  port: 3141,
+  host: "127.0.0.1",
+  notifications: false,
+  scanDirsConfigured: false,
+  terminal: {}
+};
+var DEFAULT_PORT = DEFAULT_CONFIG.port;
 function expandHome(dir) {
   if (dir === "~") return (0, import_os.homedir)();
-  if (dir.startsWith("~/")) return (0, import_path4.resolve)((0, import_os.homedir)(), dir.slice(2));
-  return (0, import_path4.resolve)(dir);
+  if (dir.startsWith("~/")) return (0, import_path5.resolve)((0, import_os.homedir)(), dir.slice(2));
+  return (0, import_path5.resolve)(dir);
 }
-function getDashboardConfigPath() {
-  const configHome = process.env.XDG_CONFIG_HOME ?? (0, import_path4.join)((0, import_os.homedir)(), ".config");
-  return (0, import_path4.join)(configHome, "dev-dashboard", "config.json");
+function expandWikiDir(wikiDir) {
+  const trimmed = typeof wikiDir === "string" ? wikiDir.trim() : "";
+  return expandHome(trimmed || (0, import_path5.join)((0, import_os.homedir)(), ".dev-wiki"));
 }
 async function resolveScanDirs(scanFlag) {
   if (scanFlag) return [expandHome(scanFlag)];
@@ -10917,10 +10988,10 @@ async function resolveScanDirs(scanFlag) {
   return [process.cwd()];
 }
 async function readDashboardScanDirs() {
-  const configPath = getDashboardConfigPath();
+  const configPath = getConfigPath();
   let raw;
   try {
-    raw = await (0, import_promises5.readFile)(configPath, "utf-8");
+    raw = await (0, import_promises6.readFile)(configPath, "utf-8");
   } catch {
     return [];
   }
@@ -10928,7 +10999,9 @@ async function readDashboardScanDirs() {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    console.warn(`Warning: dashboard config at ${configPath} is invalid JSON; falling back to cwd.`);
+    console.warn(
+      `Warning: dashboard config at ${configPath} is invalid JSON; falling back to cwd.`
+    );
     return [];
   }
   if (!parsed || typeof parsed !== "object") return [];
@@ -10936,9 +11009,8 @@ async function readDashboardScanDirs() {
   if (!Array.isArray(dirs)) return [];
   const out = [];
   const seen = /* @__PURE__ */ new Set();
-  for (const dir of dirs) {
-    if (typeof dir !== "string") continue;
-    const expanded = expandHome(dir.trim());
+  for (const dir of normalizeScanDirs(dirs)) {
+    const expanded = expandHome(dir);
     if (!expanded || seen.has(expanded)) continue;
     seen.add(expanded);
     out.push(expanded);
@@ -10947,10 +11019,10 @@ async function readDashboardScanDirs() {
 }
 async function ensureScanDir(root) {
   const expanded = expandHome(root);
-  const configPath = getDashboardConfigPath();
+  const configPath = getConfigPath();
   let parsed = {};
   try {
-    const raw = await (0, import_promises5.readFile)(configPath, "utf-8");
+    const raw = await (0, import_promises6.readFile)(configPath, "utf-8");
     try {
       const json = JSON.parse(raw);
       if (json && typeof json === "object") parsed = json;
@@ -10969,13 +11041,13 @@ async function ensureScanDir(root) {
     scanDirs: [...existing, expanded],
     scanDirsConfigured: true
   };
-  await (0, import_promises5.mkdir)((0, import_path4.dirname)(configPath), { recursive: true });
-  await (0, import_promises5.writeFile)(configPath, JSON.stringify(updated, null, 2) + "\n", "utf-8");
+  await (0, import_promises6.mkdir)((0, import_path5.dirname)(configPath), { recursive: true });
+  await (0, import_promises6.writeFile)(configPath, JSON.stringify(updated, null, 2) + "\n", "utf-8");
 }
 async function readDashboardWikiDir() {
   let raw;
   try {
-    raw = await (0, import_promises5.readFile)(getDashboardConfigPath(), "utf-8");
+    raw = await (0, import_promises6.readFile)(getConfigPath(), "utf-8");
   } catch {
     return null;
   }
@@ -10988,16 +11060,33 @@ async function readDashboardWikiDir() {
   if (!parsed || typeof parsed !== "object") return null;
   const wikiDir = parsed.wikiDir;
   if (typeof wikiDir !== "string") return null;
-  return expandHome(wikiDir.trim());
+  const trimmed = wikiDir.trim();
+  if (!trimmed) return null;
+  return expandHome(trimmed);
+}
+async function resolveWikiDir(outFlag = null) {
+  if (outFlag && outFlag.trim()) return expandHome(outFlag.trim());
+  const fromConfig = await readDashboardWikiDir();
+  if (fromConfig) return fromConfig;
+  return expandWikiDir();
 }
 function matchesProject(p, filter) {
   if (p.name === filter) return true;
   return p.path === expandHome(filter);
 }
-
-// ../dev-workflow-core/src/feature-detail.ts
-var import_promises6 = require("fs/promises");
-var import_path5 = require("path");
+function normalizeScanDirs(scanDirs) {
+  if (!Array.isArray(scanDirs)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const normalized = [];
+  for (const dir of scanDirs) {
+    if (typeof dir !== "string") continue;
+    const trimmed = dir.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    normalized.push(trimmed);
+  }
+  return normalized;
+}
 
 // src/resolve.ts
 var import_path6 = require("path");
@@ -11054,8 +11143,6 @@ async function featureShow(args) {
 }
 
 // src/commands/progress-summary.ts
-var import_path7 = require("path");
-var import_promises7 = require("fs/promises");
 async function progressSummary(args) {
   const { flags } = parseFlags(args);
   const json = flags.json === true;
@@ -11065,64 +11152,34 @@ async function progressSummary(args) {
     return 1;
   }
   const featureName = flags.feature ?? featureDir.split("/").pop();
-  const masterPlan = await parseMasterPlan((0, import_path7.resolve)(featureDir, "00-master-plan.md"));
-  if (!masterPlan) {
+  const inspection = await inspectFeature(featureDir, {
+    name: featureName,
+    includeCheckpoint: false
+  });
+  if (!inspection.masterPlan) {
     console.error(`No master plan found in ${featureDir}`);
     return 1;
   }
-  let entries;
-  try {
-    entries = await (0, import_promises7.readdir)(featureDir);
-  } catch {
-    entries = [];
-  }
-  const subPrdFiles = entries.filter(isSubPrdFile).sort();
-  const subPrds = [];
-  const subPrdPhases = [];
-  const subPrdWarnings = [];
-  for (const file of subPrdFiles) {
-    const result = await parseSubPrd((0, import_path7.resolve)(featureDir, file));
-    if (result) {
-      subPrds.push({
-        id: result.id,
-        title: result.title,
-        done: result.done,
-        total: result.total,
-        status: result.status
-      });
-      subPrdPhases.push(subPrdToPhase(result));
-      if (result.warnings) subPrdWarnings.push(...result.warnings);
-    }
-  }
-  const warnings = capWarnings([...masterPlan.warnings ?? [], ...subPrdWarnings]);
-  const subPrdsAuthoritative = subPrdPhases.length > masterPlan.phases.length;
-  const effectivePhases = subPrdsAuthoritative ? subPrdPhases : masterPlan.phases;
-  let overall = masterPlan.progress;
-  if (subPrdsAuthoritative) {
-    const done = subPrdPhases.reduce((sum, p) => sum + p.done, 0);
-    const total = subPrdPhases.reduce((sum, p) => sum + p.total, 0);
-    if (total > 0) overall = { done, total, percent: Math.round(done / total * 100) };
-  } else if (overall.total === 0 && subPrds.length > 0) {
-    const done = subPrds.reduce((sum, s) => sum + s.done, 0);
-    const total = subPrds.reduce((sum, s) => sum + s.total, 0);
-    if (total > 0) overall = { done, total, percent: Math.round(done / total * 100) };
-  }
-  if (overall.total === 0 && effectivePhases.length > 0) {
-    const done = effectivePhases.filter((p) => p.status === "complete").length;
-    const total = effectivePhases.length;
-    overall = { done, total, percent: Math.round(done / total * 100) };
-  }
+  const overall = inspection.progress ?? { done: 0, total: 0, percent: 0 };
+  const warnings = inspection.warnings ?? [];
   const output = {
     feature: featureName,
     overall,
-    phases: effectivePhases.map((p) => ({
+    phases: inspection.phases.map((p) => ({
       number: p.number,
       title: p.title,
       done: p.done,
       total: p.total,
       status: p.status
     })),
-    subPrds,
+    subPrds: inspection.subPrds.map((s) => ({
+      id: s.id,
+      title: s.title,
+      done: s.done,
+      total: s.total,
+      status: s.status,
+      ...s.countsAuthoritative === false ? { countsAuthoritative: false } : {}
+    })),
     ...warnings.length > 0 ? { warnings } : {}
   };
   if (json) {
@@ -11143,7 +11200,8 @@ async function progressSummary(args) {
       console.log("Sub-PRDs:");
       for (const s of output.subPrds) {
         const mark = s.status === "complete" ? "[done]" : s.status === "in-progress" ? "[active]" : "[pending]";
-        console.log(`  ${s.id}: ${s.title} ${mark} (${s.done}/${s.total})`);
+        const countSuffix = s.countsAuthoritative === false ? "" : ` (${s.done}/${s.total})`;
+        console.log(`  ${s.id}: ${s.title} ${mark}${countSuffix}`);
       }
     }
     if (warnings.length > 0) {
@@ -11158,7 +11216,6 @@ async function progressSummary(args) {
 }
 
 // src/commands/gate-check.ts
-var import_path8 = require("path");
 var GATE_CONTRACT = "GATE: deliver the recap first \u2014 impact, key choices (each with its fork), evidence (file:line + test names), gaps \u2014 then write the checkpoint via checkpoint-write (decision trail included), then continue to the next phase: auto-continue in whole-feature runs, ask-and-wait in step-level runs. External actions (push, PR, merge) stay with the user.";
 async function gateCheck(args) {
   const { flags } = parseFlags(args);
@@ -11169,31 +11226,15 @@ async function gateCheck(args) {
     return 1;
   }
   const featureName = flags.feature ?? featureDir.split("/").pop();
-  const masterPlan = await parseMasterPlan((0, import_path8.resolve)(featureDir, "00-master-plan.md"));
-  if (!masterPlan) {
+  const inspection = await inspectFeature(featureDir, {
+    name: featureName,
+    includeCheckpoint: false
+  });
+  if (!inspection.masterPlan) {
     console.error(`No master plan found in ${featureDir}`);
     return 1;
   }
-  let phases = masterPlan.phases;
-  if (phases.length === 0) {
-    phases = await parseSubPrdsAsPhases(featureDir);
-  }
-  const allComplete = phases.length > 0 && phases.every((p) => p.status === "complete");
-  const hasCompleted = phases.some((p) => p.status === "complete");
-  const hasNotStarted = phases.some((p) => p.status === "not-started");
-  const hasInProgress = phases.some((p) => p.status === "in-progress");
-  const atGate = !allComplete && hasCompleted && hasNotStarted && !hasInProgress;
-  let completedPhase = null;
-  let nextPhase = null;
-  if (atGate) {
-    const completedPhases = phases.filter((p) => p.status === "complete");
-    const last = completedPhases[completedPhases.length - 1];
-    completedPhase = { number: last.number, title: last.title };
-    const next = phases.find((p) => p.status === "not-started");
-    if (next) {
-      nextPhase = { number: next.number, title: next.title };
-    }
-  }
+  const { atGate, completedPhase, nextPhase, allComplete } = inspection.gate;
   const output = {
     feature: featureName,
     atGate,
@@ -11201,8 +11242,8 @@ async function gateCheck(args) {
     nextPhase,
     allComplete
   };
-  if (masterPlan.warnings && masterPlan.warnings.length > 0) {
-    output.warnings = masterPlan.warnings;
+  if (inspection.warnings && inspection.warnings.length > 0) {
+    output.warnings = inspection.warnings;
   }
   if (atGate) {
     output.gateContract = GATE_CONTRACT;
@@ -11222,7 +11263,7 @@ async function gateCheck(args) {
       console.log(GATE_CONTRACT);
     } else {
       console.log("Not at a gate.");
-      const active = phases.find((p) => p.status === "in-progress");
+      const active = inspection.phases.find((p) => p.status === "in-progress") ?? inspection.currentPhase;
       if (active) {
         console.log(`In progress: Phase ${active.number} (${active.title})`);
       }
@@ -11232,7 +11273,7 @@ async function gateCheck(args) {
 }
 
 // src/commands/checkpoint-read.ts
-var import_path9 = require("path");
+var import_path7 = require("path");
 async function checkpointRead(args) {
   const { flags } = parseFlags(args);
   const json = flags.json === true;
@@ -11241,7 +11282,7 @@ async function checkpointRead(args) {
     console.error("Could not resolve feature directory. Use --dir <path> or --feature <name>.");
     return 1;
   }
-  const checkpoint = await parseCheckpoint((0, import_path9.resolve)(featureDir, "checkpoint.md"));
+  const checkpoint = await parseCheckpoint((0, import_path7.resolve)(featureDir, "checkpoint.md"));
   if (!checkpoint) {
     console.error(`No checkpoint found in ${featureDir}`);
     return 1;
@@ -11303,12 +11344,12 @@ async function checkpointRead(args) {
 }
 
 // src/commands/checkpoint-write.ts
-var import_path10 = require("path");
-var import_promises8 = require("fs/promises");
+var import_path8 = require("path");
+var import_promises7 = require("fs/promises");
 var CONSOLIDATION_THRESHOLD = 10;
 async function countSessions(sessionLogPath) {
   try {
-    const existing = await (0, import_promises8.readFile)(sessionLogPath, "utf-8");
+    const existing = await (0, import_promises7.readFile)(sessionLogPath, "utf-8");
     const headings = existing.match(/^## Session\s+\d+/gm);
     return headings ? headings.length : 0;
   } catch {
@@ -11323,12 +11364,12 @@ async function readStdin() {
   return Buffer.concat(chunks).toString("utf-8");
 }
 async function readInputFile(path) {
-  return (0, import_promises8.readFile)(path, "utf-8");
+  return (0, import_promises7.readFile)(path, "utf-8");
 }
 async function formatSessionEntry(checkpoint, sessionLogPath) {
   let sessionCount = 0;
   try {
-    const existing = await (0, import_promises8.readFile)(sessionLogPath, "utf-8");
+    const existing = await (0, import_promises7.readFile)(sessionLogPath, "utf-8");
     const sessionHeadings = existing.match(/^## Session\s+\d+/gm);
     sessionCount = sessionHeadings ? sessionHeadings.length : 0;
   } catch {
@@ -11384,16 +11425,16 @@ ${checkpoint.context}
   return entry;
 }
 async function doCheckpointWrite(featureDir, inputData) {
-  const checkpointPath = (0, import_path10.resolve)(featureDir, "checkpoint.md");
-  const sessionLogPath = (0, import_path10.resolve)(featureDir, "session-log.md");
+  const checkpointPath = (0, import_path8.resolve)(featureDir, "checkpoint.md");
+  const sessionLogPath = (0, import_path8.resolve)(featureDir, "session-log.md");
   const existingCheckpoint = await parseCheckpoint(checkpointPath);
   if (existingCheckpoint) {
     const sessionEntry = await formatSessionEntry(existingCheckpoint, sessionLogPath);
-    await (0, import_promises8.appendFile)(sessionLogPath, sessionEntry, "utf-8");
+    await (0, import_promises7.appendFile)(sessionLogPath, sessionEntry, "utf-8");
   }
   await writeCheckpoint(checkpointPath, inputData);
   const sessionCount = await countSessions(sessionLogPath);
-  const digest = await parseSessionDigest((0, import_path10.resolve)(featureDir, "session-digest.md"));
+  const digest = await parseSessionDigest((0, import_path8.resolve)(featureDir, "session-digest.md"));
   const lastConsolidated = digest?.sessionCount ?? 0;
   const consolidationDue = sessionCount - lastConsolidated >= CONSOLIDATION_THRESHOLD;
   return { success: true, file: checkpointPath, sessionCount, consolidationDue };
@@ -11444,8 +11485,8 @@ async function checkpointWrite(args) {
 }
 
 // src/commands/session-consolidate.ts
-var import_path11 = require("path");
-var import_promises9 = require("fs/promises");
+var import_path9 = require("path");
+var import_promises8 = require("fs/promises");
 async function readStdin2() {
   const chunks = [];
   for await (const chunk of process.stdin) {
@@ -11454,10 +11495,10 @@ async function readStdin2() {
   return Buffer.concat(chunks).toString("utf-8");
 }
 async function readInputFile2(path) {
-  return (0, import_promises9.readFile)(path, "utf-8");
+  return (0, import_promises8.readFile)(path, "utf-8");
 }
 async function doSessionConsolidate(featureDir, inputData) {
-  const digestPath = (0, import_path11.resolve)(featureDir, "session-digest.md");
+  const digestPath = (0, import_path9.resolve)(featureDir, "session-digest.md");
   await writeSessionDigest(digestPath, inputData);
   return { success: true, file: digestPath };
 }
@@ -11502,8 +11543,8 @@ async function sessionConsolidate(args) {
 }
 
 // src/commands/status-update.ts
-var import_path12 = require("path");
-var import_promises10 = require("fs/promises");
+var import_path10 = require("path");
+var import_promises9 = require("fs/promises");
 var MARKER_MAP = {
   done: "\u2705",
   todo: "\u2B1C"
@@ -11574,18 +11615,18 @@ async function statusUpdate(args) {
   return 0;
 }
 async function resolveTargetPrd(featureDir, phaseNum) {
-  const masterPlanPath = (0, import_path12.resolve)(featureDir, "00-master-plan.md");
+  const masterPlanPath = (0, import_path10.resolve)(featureDir, "00-master-plan.md");
   const masterPlan = await parseMasterPlan(masterPlanPath);
   if (masterPlan?.phases.some((p) => p.number === phaseNum && p.total > 0)) {
     return masterPlanPath;
   }
   try {
-    const entries = await (0, import_promises10.readdir)(featureDir);
+    const entries = await (0, import_promises9.readdir)(featureDir);
     const subPrdFiles = entries.filter(isSubPrdFile).sort();
     for (const file of subPrdFiles) {
       const numMatch = file.match(/^(\d+)/);
       if (numMatch && parseInt(numMatch[1], 10) === phaseNum) {
-        return (0, import_path12.resolve)(featureDir, file);
+        return (0, import_path10.resolve)(featureDir, file);
       }
     }
   } catch {
@@ -11594,8 +11635,7 @@ async function resolveTargetPrd(featureDir, phaseNum) {
 }
 
 // src/commands/resume-context.ts
-var import_path13 = require("path");
-var import_promises11 = require("fs/promises");
+var import_path11 = require("path");
 var import_child_process = require("child_process");
 var import_util = require("util");
 var execFileAsync = (0, import_util.promisify)(import_child_process.execFile);
@@ -11710,16 +11750,20 @@ async function resumeContext(args) {
     }
   }
   const featureName = flags.feature ?? featureDir.split("/").pop();
-  const masterPlanPath = (0, import_path13.resolve)(featureDir, "00-master-plan.md");
-  const [feature, checkpoint, allSessions, sessionDigest, currentBranch, currentUncommitted, masterContent] = await Promise.all([
-    parseFeature(featureDir, featureName),
-    parseCheckpoint((0, import_path13.resolve)(featureDir, "checkpoint.md")),
-    parseSessionLog((0, import_path13.resolve)(featureDir, "session-log.md")),
-    parseSessionDigest((0, import_path13.resolve)(featureDir, "session-digest.md")),
+  const [inspection, sessionDigest, currentBranch, currentUncommitted] = await Promise.all([
+    inspectFeature(featureDir, {
+      name: featureName,
+      includeSessionLog: true,
+      includeRawMasterPlan: true
+    }),
+    parseSessionDigest((0, import_path11.resolve)(featureDir, "session-digest.md")),
     getCurrentBranch(),
-    hasUncommittedChanges(),
-    (0, import_promises11.readFile)(masterPlanPath, "utf-8").catch(() => null)
+    hasUncommittedChanges()
   ]);
+  const feature = inspection.feature;
+  const checkpoint = inspection.checkpoint;
+  const allSessions = inspection.sessionLog ?? [];
+  const masterContent = inspection.rawMasterPlan ?? null;
   const validity = computeValidity(
     checkpoint?.branch ?? null,
     currentBranch,
@@ -11819,7 +11863,7 @@ async function resumeContext(args) {
 }
 
 // src/commands/list.ts
-var import_path14 = require("path");
+var import_path12 = require("path");
 var VALID_STATUSES = /* @__PURE__ */ new Set([
   "gate",
   "active",
@@ -11853,11 +11897,11 @@ async function list(args) {
     if (projectFilter && !matchesProject(p, projectFilter)) return false;
     return p.features.length > 0;
   });
-  sortListing(filtered);
+  const sorted = sortProjects(filtered);
   if (json) {
     const payload = {
       scanDirs,
-      projects: filtered.map((p) => ({
+      projects: sorted.map((p) => ({
         name: p.name,
         path: p.path,
         features: p.features.map((f) => featureJson(f, p.path))
@@ -11866,7 +11910,7 @@ async function list(args) {
     console.log(JSON.stringify(payload, null, 2));
     return 0;
   }
-  printText(filtered, scanDirs);
+  printText(sorted, scanDirs);
   return 0;
 }
 function keepFeature(f, opts) {
@@ -11875,42 +11919,10 @@ function keepFeature(f, opts) {
   if (!all && f.status === "archived") return false;
   return true;
 }
-function sortListing(projects) {
-  for (const p of projects) {
-    p.features.sort((a, b) => {
-      const statusDelta = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
-      if (statusDelta !== 0) return statusDelta;
-      return a.name.localeCompare(b.name);
-    });
-  }
-  projects.sort((a, b) => {
-    const aDate = mostRecentCheckpoint(a);
-    const bDate = mostRecentCheckpoint(b);
-    if (aDate && bDate) {
-      const delta = bDate - aDate;
-      if (delta !== 0) return delta;
-    } else if (aDate && !bDate) {
-      return -1;
-    } else if (!aDate && bDate) {
-      return 1;
-    }
-    return a.name.localeCompare(b.name);
-  });
-}
-function mostRecentCheckpoint(p) {
-  let max = 0;
-  for (const f of p.features) {
-    const cp = f.lastCheckpoint;
-    if (!cp) continue;
-    const ms = new Date(cp).getTime();
-    if (Number.isFinite(ms) && ms > max) max = ms;
-  }
-  return max > 0 ? max : null;
-}
 function featureJson(f, projectPath) {
   return {
     name: f.name,
-    path: (0, import_path14.join)(projectPath, f.status === "archived" ? ".dev-archive" : ".dev", f.name),
+    path: (0, import_path12.join)(projectPath, f.status === "archived" ? ".dev-archive" : ".dev", f.name),
     status: f.status,
     progress: f.progress,
     currentPhase: f.currentPhase
@@ -12033,8 +12045,6 @@ function printText2(hits, query) {
 }
 
 // src/commands/wiki-index.ts
-var import_os2 = require("os");
-var import_path15 = require("path");
 async function wikiIndex(args) {
   const { flags } = parseFlags(args);
   const json = flags.json === true;
@@ -12084,12 +12094,6 @@ async function wikiIndex(args) {
   }
   printText3(projects, wikiDir);
   return 0;
-}
-async function resolveWikiDir(outFlag) {
-  if (outFlag) return expandHome(outFlag);
-  const fromConfig = await readDashboardWikiDir();
-  if (fromConfig) return fromConfig;
-  return (0, import_path15.join)((0, import_os2.homedir)(), ".dev-wiki");
 }
 function countStats(projects) {
   let featureCount = 0;

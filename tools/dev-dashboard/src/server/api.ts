@@ -1,31 +1,54 @@
 import { access, mkdir, readFile, rename } from 'fs/promises';
 import { dirname, join, resolve } from 'path';
 import { execFile as execFileCb } from 'node:child_process';
-import { homedir } from 'os';
 import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type {
-  DashboardConfig,
   DashboardConfigResponse,
   DashboardSearchHit,
-  Project,
   ReportFeature,
   ReportResponse,
   SearchResponse,
   TerminalConfig,
-  TerminalSetting,
 } from '../shared/types.js';
-import type { DashboardState } from './state.js';
 import {
+  buildFeatureDetail,
   ConfigReadError,
-  expandHome,
+  expandWikiDir,
   getConfigPath,
   readStoredConfig,
+  searchFeatures,
   updateConfig,
-} from './config.js';
-import { buildFeatureDetail, searchFeatures } from 'dev-workflow-core';
+  type DashboardConfigPatch,
+  type TerminalConfigPatch,
+} from 'dev-workflow-core';
+import {
+  pruneMissingProjectsFromState,
+  type DashboardState,
+  type LivePortfolio,
+} from 'dev-workflow-core/live';
 import { resolveTerminalCommand } from './terminal-presets.js';
 import { VERSION } from './version.js';
+
+interface TerminalCache {
+  get(): TerminalConfig;
+  set(terminal: TerminalConfig): void;
+}
+
+/**
+ * Server-local terminal config cache — populated from disk at startup (index.ts)
+ * and refreshed on GET/POST /api/config. Kept outside DashboardState because
+ * terminal launcher config is a web-server HTTP concern, not portfolio state.
+ */
+export function createTerminalCache(initial: TerminalConfig = {}): TerminalCache {
+  let current = initial;
+  return {
+    get: () => current,
+    set: (terminal: TerminalConfig) => {
+      current = terminal;
+    },
+  };
+}
 
 const execFile = promisify(execFileCb);
 
@@ -75,7 +98,14 @@ export function buildOpenCommand(
   return null;
 }
 
-export function registerApiRoutes(app: FastifyInstance, state: DashboardState): void {
+export function registerApiRoutes(
+  app: FastifyInstance,
+  source: DashboardState | LivePortfolio,
+  terminalCache: TerminalCache = createTerminalCache(),
+): void {
+  const state = 'state' in source ? source.state : source;
+  const portfolio = 'pruneMissingProjects' in source ? source : null;
+
   app.get('/api/health', async () => {
     return {
       status: 'ok' as const,
@@ -86,7 +116,7 @@ export function registerApiRoutes(app: FastifyInstance, state: DashboardState): 
 
   app.get('/api/wiki', async (_request, reply) => {
     const config = await readStoredConfig();
-    const wikiDir = expandHome(config.wikiDir ?? join(homedir(), '.dev-wiki'));
+    const wikiDir = expandWikiDir(config.wikiDir);
 
     try {
       const [index, log] = await Promise.all([
@@ -103,34 +133,9 @@ export function registerApiRoutes(app: FastifyInstance, state: DashboardState): 
   });
 
   app.get('/api/projects', async () => {
-    const projects = state.getProjects();
-
-    // Filter out projects whose .dev or .dev-archive directories no longer exist on disk,
-    // and prune them from state so the watcher doesn't need to catch up
-    const alive: Project[] = [];
-    for (const project of projects) {
-      let hasDevDir = false;
-      try {
-        await access(resolve(project.path, '.dev'));
-        hasDevDir = true;
-      } catch {
-        // .dev doesn't exist
-      }
-      if (!hasDevDir) {
-        try {
-          await access(resolve(project.path, '.dev-archive'));
-          hasDevDir = true;
-        } catch {
-          // .dev-archive doesn't exist either
-        }
-      }
-      if (hasDevDir) {
-        alive.push(project);
-      } else {
-        state.removeProject(project.path);
-      }
-    }
-
+    const alive = portfolio
+      ? await portfolio.pruneMissingProjects()
+      : await pruneMissingProjectsFromState(state);
     return { projects: alive };
   });
 
@@ -240,10 +245,10 @@ export function registerApiRoutes(app: FastifyInstance, state: DashboardState): 
         version: VERSION,
         configPath: getConfigPath(),
       };
-      // Keep state cache in sync with disk on every read — covers cold-start
+      // Keep terminal cache in sync with disk on every read — covers cold-start
       // before index.ts wires the cache and acts as a safety net if external
       // config.json edits happened between watcher fires.
-      state.setTerminal(config.terminal);
+      terminalCache.set(config.terminal);
       return response;
     } catch (error) {
       if (error instanceof ConfigReadError) {
@@ -261,11 +266,11 @@ export function registerApiRoutes(app: FastifyInstance, state: DashboardState): 
     Body: {
       notifications?: boolean;
       scanDirs?: string[];
-      terminal?: Partial<TerminalConfig>;
+      terminal?: TerminalConfigPatch;
     };
   }>('/api/config', async (request) => {
     const { notifications, scanDirs, terminal } = request.body ?? {};
-    const patch: Partial<DashboardConfig> = {};
+    const patch: DashboardConfigPatch = {};
     if (typeof notifications === 'boolean') {
       patch.notifications = notifications;
     }
@@ -273,25 +278,10 @@ export function registerApiRoutes(app: FastifyInstance, state: DashboardState): 
       patch.scanDirs = scanDirs;
     }
     if (terminal && typeof terminal === 'object' && !Array.isArray(terminal)) {
-      // Merge into existing terminal config so a save from one platform
-      // doesn't wipe out other platforms' settings — the multi-OS dotfile
-      // case from the design decisions.
-      const existing = await readStoredConfig();
-      const merged: TerminalConfig = { ...existing.terminal };
-      for (const platform of ['darwin', 'linux', 'win32'] as const) {
-        if (platform in terminal) {
-          const value = terminal[platform] as TerminalSetting | undefined;
-          if (value === undefined || value === null) {
-            delete merged[platform];
-          } else {
-            merged[platform] = value;
-          }
-        }
-      }
-      patch.terminal = merged;
+      patch.terminal = terminal;
     }
     const updated = await updateConfig(patch);
-    state.setTerminal(updated.terminal);
+    terminalCache.set(updated.terminal);
     const response: DashboardConfigResponse = {
       ...updated,
       platform: process.platform,
@@ -401,7 +391,7 @@ export function registerApiRoutes(app: FastifyInstance, state: DashboardState): 
     const featureDir = dirname(checkpointPath);
     let command: PlatformOpenCommand | null = null;
     if (mode === 'terminal') {
-      const userSetting = state.getTerminal()?.[process.platform as 'darwin' | 'linux' | 'win32'];
+      const userSetting = terminalCache.get()?.[process.platform as 'darwin' | 'linux' | 'win32'];
       command = resolveTerminalCommand(userSetting, process.platform, featureDir);
     }
     if (!command) {

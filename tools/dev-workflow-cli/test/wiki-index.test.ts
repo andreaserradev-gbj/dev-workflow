@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, lstatSync, readdirSync, readFileSync } from 'fs';
-import { tmpdir } from 'os';
+import { homedir, tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { wikiIndex } from '../src/commands/wiki-index.js';
 
@@ -243,6 +243,15 @@ describe('wiki-index', () => {
       } finally {
         rmSync(emptyDir, { recursive: true, force: true });
       }
+    });
+
+    it('defaults wikiDir to ~/.dev-wiki when --out and config are absent without creating config.json', async () => {
+      const code = await wikiIndex(['--json', '--scan', tempScan]);
+      expect(code).toBe(0);
+
+      const parsed = JSON.parse(output.lines.join('\n'));
+      expect(parsed.wikiDir).toBe(join(homedir(), '.dev-wiki'));
+      expect(existsSync(join(xdgDir, 'dev-dashboard', 'config.json'))).toBe(false);
     });
   });
 });

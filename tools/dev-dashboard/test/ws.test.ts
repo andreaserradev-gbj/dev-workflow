@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import WebSocket from 'ws';
-import { DashboardState } from '../src/server/state.js';
+import { DashboardState } from 'dev-workflow-core/live';
 import { registerApiRoutes } from '../src/server/api.js';
 import { createWsBroadcaster, type WsBroadcaster } from '../src/server/ws.js';
 import type { Feature, Project, WsEvent } from '../src/shared/types.js';

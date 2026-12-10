@@ -1,5 +1,5 @@
-import { readFile, readdir } from 'fs/promises';
-import { resolve, basename } from 'path';
+import { readFile } from 'fs/promises';
+import { basename } from 'path';
 import matter from 'gray-matter';
 import type {
   Feature,
@@ -17,6 +17,7 @@ import {
   matchBulletStepLine,
   matchNumberedStepLine,
 } from './glyphs.js';
+import { inspectFeature } from './feature-inspector.js';
 
 // ─── Emoji Shortcode Normalization ──────────────────────────────────
 
@@ -53,10 +54,14 @@ export async function parseMasterPlan(filePath: string): Promise<MasterPlanResul
     return null;
   }
 
+  return parseMasterPlanContent(content, basename(filePath));
+}
+
+export function parseMasterPlanContent(content: string, fileName: string): MasterPlanResult {
   const summary = extractSummary(content);
   const lastUpdated = extractFrontmatterField(content, 'Last Updated');
   const created = extractFrontmatterField(content, 'Created');
-  const { phases, warnings } = extractPhases(content, basename(filePath));
+  const { phases, warnings } = extractPhases(content, fileName);
 
   let done = 0;
   let total = 0;
@@ -81,20 +86,6 @@ export async function parseMasterPlan(filePath: string): Promise<MasterPlanResul
     // Omitted entirely when empty so healthy features' payloads keep their shape.
     ...(warnings.length > 0 ? { warnings } : {}),
   };
-}
-
-/** Union of two tag lists, preserving order with the first list authoritative,
- *  deduped case-insensitively (first occurrence's casing wins). */
-function mergeTags(primary: string[], secondary: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const tag of [...primary, ...secondary]) {
-    const key = tag.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(tag);
-  }
-  return out;
 }
 
 /** Read an author-specified `tags:` array from a master plan's YAML
@@ -473,7 +464,7 @@ interface StepCountContext {
  * their predicate requires an emoji in the marker slot, so the marker is always
  * non-empty by the time a warning is built.
  */
-export function unrecognizedMarkerWarning(location: string, marker: string, cell?: string): string {
+function unrecognizedMarkerWarning(location: string, marker: string, cell?: string): string {
   let what: string;
   if (marker !== '') {
     what = `unrecognized status marker ${JSON.stringify(marker)}`;
@@ -1016,140 +1007,8 @@ export function determineFeatureStatus(input: StatusInput): FeatureStatus {
 // ─── Full Feature Parser ──────────────────────────────────────────
 
 export async function parseFeature(featureDir: string, name: string): Promise<Feature> {
-  // Check if directory is empty (only .gitkeep or truly empty)
-  const isEmpty = await isEmptyFeatureDir(featureDir);
-
-  const masterPlan = await parseMasterPlan(resolve(featureDir, '00-master-plan.md'));
-  const checkpoint = await parseCheckpoint(resolve(featureDir, 'checkpoint.md'));
-
-  // Phase list resolution. The master plan's `### Phase N:` headers are the
-  // default, but when the sibling sub-PRD files enumerate MORE phases than the
-  // plan parsed, the plan is using the master + numbered-sub-PRD shape — its
-  // Implementation Order collapses ranges (e.g. `### Phases 1–8:`) or omits
-  // per-phase headers, delegating the real steps to the sub-PRDs. In that case
-  // the sub-PRDs are the authoritative phase list, progress source, and
-  // gate/current-phase basis, so summary and detail agree with each other.
-  const planPhases = masterPlan?.phases ?? [];
-  const subPrdPhases = masterPlan ? await parseSubPrdsAsPhases(featureDir) : [];
-  const subPrdsAuthoritative = subPrdPhases.length > planPhases.length;
-  const effectivePhases = subPrdsAuthoritative ? subPrdPhases : planPhases;
-
-  // Progress resolution:
-  //   0. Sub-PRDs authoritative → aggregate their step tables (or, when they
-  //      carry status but no tables, keep the master plan's own progress).
-  //   1. Master plan with inline steps still pending → master plan progress (sub-PRDs
-  //      typically document master-plan work in detail; combining would double-count).
-  //   2. Master plan with inline steps all complete + sub-PRD with pending steps →
-  //      add the sub-PRD steps (treat sub-PRD as an extension landing after the
-  //      original feature shipped).
-  //   3. Master plan with 0 inline steps → fall back to sub-PRD aggregation, then
-  //      to phase-level ✅ markers.
-  let progress: Progress | null = masterPlan?.progress ?? null;
-  if (masterPlan && subPrdsAuthoritative) {
-    const done = subPrdPhases.reduce((sum, p) => sum + p.done, 0);
-    const total = subPrdPhases.reduce((sum, p) => sum + p.total, 0);
-    if (total > 0) {
-      progress = { done, total, percent: Math.round((done / total) * 100) };
-    }
-    // total === 0 (sub-PRDs carry status but no step tables): leave the master
-    // plan's own progress; phase status still flows through effectivePhases.
-  } else if (masterPlan && masterPlan.progress.total === 0) {
-    const subPrdProgress = await aggregateSubPrdProgress(featureDir);
-    if (subPrdProgress && subPrdProgress.total > 0) {
-      progress = subPrdProgress;
-    } else if (masterPlan.phases.length > 0) {
-      // Use phases themselves as progress units (for plans with title-level ✅ markers)
-      const done = masterPlan.phases.filter((p) => p.status === 'complete').length;
-      const total = masterPlan.phases.length;
-      progress = { done, total, percent: Math.round((done / total) * 100) };
-    }
-  } else if (
-    masterPlan &&
-    masterPlan.progress.total > 0 &&
-    masterPlan.progress.done === masterPlan.progress.total
-  ) {
-    // Master plan finished — add any sub-PRD steps as additive extension work.
-    const subPrdProgress = await aggregateSubPrdProgress(featureDir);
-    if (subPrdProgress && subPrdProgress.total > 0) {
-      const done = masterPlan.progress.done + subPrdProgress.done;
-      const total = masterPlan.progress.total + subPrdProgress.total;
-      progress = { done, total, percent: Math.round((done / total) * 100) };
-    }
-  }
-
-  const allComplete = progress !== null && progress.total > 0 && progress.done === progress.total;
-
-  // At gate: completed phase(s) followed by not-started phase(s), no in-progress phase.
-  const atGate =
-    !allComplete &&
-    effectivePhases.some((p) => p.status === 'complete') &&
-    effectivePhases.some((p) => p.status === 'not-started') &&
-    !effectivePhases.some((p) => p.status === 'in-progress');
-
-  const status = determineFeatureStatus({
-    hasMasterPlan: masterPlan !== null,
-    allComplete,
-    checkpointDate: checkpoint?.checkpointed ?? null,
-    lastUpdated: masterPlan?.lastUpdated ?? null,
-    now: new Date(),
-    isEmpty: isEmpty && masterPlan === null && checkpoint === null,
-    atGate,
-    progressDone: progress?.done,
-  });
-
-  // Find current phase (first in-progress, or first not-started) over the
-  // effective phase list. When all master plan phases are complete but a sub-PRD
-  // still has pending phases (extension work landing after the feature shipped,
-  // where the sub-PRDs are NOT the authoritative list), fall back to the first
-  // pending sub-PRD phase so AFK and the dashboard pick it up.
-  let currentPhase: Feature['currentPhase'] = null;
-  if (masterPlan) {
-    const inProgress = effectivePhases.find((p) => p.status === 'in-progress');
-    const notStarted = effectivePhases.find((p) => p.status === 'not-started');
-    const active = inProgress || notStarted;
-    if (active) {
-      currentPhase = {
-        number: active.number,
-        total: effectivePhases.length,
-        title: active.title,
-      };
-    } else if (!allComplete) {
-      const subActive =
-        subPrdPhases.find((p) => p.status === 'in-progress') ??
-        subPrdPhases.find((p) => p.status === 'not-started');
-      if (subActive) {
-        currentPhase = {
-          number: subActive.number,
-          total: subPrdPhases.length,
-          title: subActive.title,
-        };
-      }
-    }
-  }
-
-  // Master-plan and sub-PRD warnings ride together: "this feature's numbers are
-  // lying to you" belongs on the portfolio card, not buried in a detail pane.
-  const warnings = capWarnings([
-    ...(masterPlan?.warnings ?? []),
-    ...(await collectSubPrdWarnings(featureDir)),
-  ]);
-
-  return {
-    name,
-    status,
-    progress,
-    currentPhase,
-    lastCheckpoint: checkpoint?.checkpointed ?? null,
-    created: masterPlan?.created ?? null,
-    lastUpdated: masterPlan?.lastUpdated ?? null,
-    nextAction: checkpoint?.nextAction ?? null,
-    branch: checkpoint?.branch ?? null,
-    summary: masterPlan?.summary ?? null,
-    // Frontmatter tags (authoritative, first) unioned with derived keyword tags.
-    tags: masterPlan ? mergeTags(masterPlan.tags, masterPlan.keywordTags) : [],
-    // Key omitted when empty so healthy features' payloads keep their shape.
-    ...(warnings.length > 0 ? { warnings } : {}),
-  };
+  const inspection = await inspectFeature(featureDir, { name });
+  return inspection.feature;
 }
 
 /** Match a sub-PRD file: a numbered `NN-<slug>.md` sibling of the master plan.
@@ -1189,67 +1048,6 @@ const MAX_WARNINGS = 20;
 export function capWarnings(warnings: string[], max: number = MAX_WARNINGS): string[] {
   if (warnings.length <= max) return warnings;
   return [...warnings.slice(0, max), `…and ${warnings.length - max} more`];
-}
-
-/** Collect unrecognized-marker warnings across a feature's sub-PRDs. */
-async function collectSubPrdWarnings(featureDir: string): Promise<string[]> {
-  try {
-    const entries = await readdir(featureDir);
-    const subPrdFiles = entries.filter(isSubPrdFile).sort();
-    if (subPrdFiles.length === 0) return [];
-
-    const warnings: string[] = [];
-    for (const file of subPrdFiles) {
-      const result = await parseSubPrd(resolve(featureDir, file));
-      if (result?.warnings) warnings.push(...result.warnings);
-    }
-    return warnings;
-  } catch {
-    return [];
-  }
-}
-
-/** Aggregate step counts from sub-PRD files when master plan has no inline steps. */
-async function aggregateSubPrdProgress(featureDir: string): Promise<Progress | null> {
-  try {
-    const entries = await readdir(featureDir);
-    const subPrdFiles = entries.filter(isSubPrdFile).sort();
-    if (subPrdFiles.length === 0) return null;
-
-    let done = 0;
-    let total = 0;
-    for (const file of subPrdFiles) {
-      const result = await parseSubPrd(resolve(featureDir, file));
-      if (result) {
-        done += result.done;
-        total += result.total;
-      }
-    }
-
-    const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-    return { done, total, percent };
-  } catch {
-    return null;
-  }
-}
-
-/** Scan sub-PRDs in a feature directory and return Phase-like entries for gate detection. */
-export async function parseSubPrdsAsPhases(featureDir: string): Promise<Phase[]> {
-  try {
-    const entries = await readdir(featureDir);
-    const subPrdFiles = entries.filter(isSubPrdFile).sort();
-    if (subPrdFiles.length === 0) return [];
-
-    const phases: Phase[] = [];
-    for (const file of subPrdFiles) {
-      const result = await parseSubPrd(resolve(featureDir, file));
-      if (result) phases.push(subPrdToPhase(result));
-    }
-
-    return phases;
-  } catch {
-    return [];
-  }
 }
 
 // ─── Session Log ─────────────────────────────────────────────────
@@ -1358,14 +1156,4 @@ export async function parseSessionDigest(filePath: string): Promise<SessionDiges
   const decisions = extractXmlListItems(content, 'decisions');
 
   return { sessionCount, consolidatedThrough, generated, aggregate, decisions };
-}
-
-async function isEmptyFeatureDir(dirPath: string): Promise<boolean> {
-  try {
-    const entries = await readdir(dirPath);
-    // Consider empty if only .gitkeep
-    return entries.length === 0 || (entries.length === 1 && entries[0] === '.gitkeep');
-  } catch {
-    return true;
-  }
 }

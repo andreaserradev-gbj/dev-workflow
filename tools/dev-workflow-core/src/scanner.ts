@@ -3,6 +3,7 @@ import { readdir } from 'fs/promises';
 import { basename, dirname, resolve } from 'path';
 import { parseFeature } from './parser.js';
 import type { Project } from './types.js';
+import { STATUS_ORDER } from './types.js';
 
 export interface ScanOptions {
   maxDepth?: number;
@@ -111,7 +112,7 @@ function getOrCreateProject(projectMap: Map<string, Project>, projectDir: string
   return existing ?? { name: basename(projectDir), path: projectDir, features: [] };
 }
 
-function buildGlobPatterns(maxDepth: number, dirName: string = '.dev'): string[] {
+export function buildGlobPatterns(maxDepth: number, dirName: string = '.dev'): string[] {
   const patterns: string[] = [];
   // dirName at depth 1 (direct child), depth 2, etc.
   // depth 1: .dev
@@ -122,4 +123,37 @@ function buildGlobPatterns(maxDepth: number, dirName: string = '.dev'): string[]
     patterns.push(prefix + dirName);
   }
   return patterns;
+}
+
+/**
+ * Sort features by status priority (alphabetical name tie-breaker), then
+ * projects by most recently active checkpoint (alphabetical name tie-breaker).
+ * Pure function — returns new arrays without mutating input.
+ */
+export function sortProjects(projects: Project[]): Project[] {
+  return projects
+    .map((p) => ({
+      ...p,
+      features: [...p.features].sort((a, b) => {
+        const statusDelta = (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99);
+        if (statusDelta !== 0) return statusDelta;
+        return a.name.localeCompare(b.name);
+      }),
+    }))
+    .sort((a, b) => {
+      const aDate = latestCheckpointMs(a);
+      const bDate = latestCheckpointMs(b);
+      if (aDate !== bDate) return bDate - aDate;
+      return a.name.localeCompare(b.name);
+    });
+}
+
+function latestCheckpointMs(project: Project): number {
+  let max = 0;
+  for (const f of project.features) {
+    if (!f.lastCheckpoint) continue;
+    const t = new Date(f.lastCheckpoint).getTime();
+    if (Number.isFinite(t) && t > max) max = t;
+  }
+  return max;
 }

@@ -1,51 +1,18 @@
-import type { Feature, Project, TerminalConfig } from './types.js';
-import { STATUS_ORDER } from './types.js';
+import type { Feature, Project } from './types.js';
+import { sortProjects } from './scanner.js';
 
-/** Sort features by status priority, then projects by most recently active. Pure function. */
-export function sortProjects(projects: Project[]): Project[] {
-  return projects
-    .map((p) => ({
-      ...p,
-      features: [...p.features].sort(
-        (a, b) => (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99),
-      ),
-    }))
-    .sort((a, b) => {
-      const latestCheckpoint = (proj: Project): number => {
-        let max = 0;
-        for (const f of proj.features) {
-          if (f.lastCheckpoint) {
-            const t = new Date(f.lastCheckpoint).getTime();
-            if (t > max) max = t;
-          }
-        }
-        return max;
-      };
-      return latestCheckpoint(b) - latestCheckpoint(a);
-    });
-}
+// Re-export sortProjects from ./live for backward compatibility with existing
+// live-subpath consumers; its canonical home is now scanner.ts (main barrel).
+export { sortProjects };
 
 export class DashboardState {
   private projects = new Map<string, Project>();
-  private terminal: TerminalConfig = {};
 
   setProjects(projects: Project[]): void {
     this.projects.clear();
     for (const project of projects) {
       this.projects.set(project.path, project);
     }
-  }
-
-  // Terminal config cache — populated from disk at startup (index.ts) and
-  // refreshed on POST /api/config. The watcher does NOT diff this field;
-  // external config.json edits propagate via cold reads of GET /api/config
-  // (which also refreshes the cache).
-  getTerminal(): TerminalConfig {
-    return this.terminal;
-  }
-
-  setTerminal(terminal: TerminalConfig): void {
-    this.terminal = terminal;
   }
 
   getProjects(): Project[] {

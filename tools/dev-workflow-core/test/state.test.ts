@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sortProjects } from '../src/state.js';
+import { DashboardState, sortProjects } from '../src/state.js';
 import type { Feature, Project } from '../src/types.js';
 
 function feat(name: string, overrides: Partial<Feature> = {}): Feature {
@@ -132,5 +132,94 @@ describe('sortProjects', () => {
     const sorted = sortProjects(projects);
     expect(sorted).toHaveLength(1);
     expect(sorted[0].features).toHaveLength(1);
+  });
+
+  it('breaks feature status ties alphabetically by name', () => {
+    const projects = [
+      proj('app', [
+        feat('zeta', { status: 'active' }),
+        feat('alpha', { status: 'active' }),
+        feat('mid', { status: 'active' }),
+      ]),
+    ];
+
+    const sorted = sortProjects(projects);
+    expect(sorted[0].features.map((f) => f.name)).toEqual(['alpha', 'mid', 'zeta']);
+  });
+
+  it('breaks project recency ties alphabetically by name and guards invalid dates (NaN)', () => {
+    const projects = [
+      proj('zeta', [feat('f1', { lastCheckpoint: 'not-a-date' })]),
+      proj('beta', [feat('f1', { lastCheckpoint: '2026-03-10T00:00:00Z' })]),
+      proj('alpha', [feat('f1', { lastCheckpoint: '2026-03-10T00:00:00Z' })]),
+      proj('aardvark', [feat('f1', { lastCheckpoint: null })]),
+    ];
+
+    const sorted = sortProjects(projects);
+    expect(sorted.map((p) => p.name)).toEqual(['alpha', 'beta', 'aardvark', 'zeta']);
+  });
+});
+
+describe('DashboardState', () => {
+  it('stores, looks up, and counts projects and features', () => {
+    const state = new DashboardState();
+    state.setProjects([
+      proj('alpha', [feat('f1'), feat('f2')]),
+      proj('beta', [feat('f3')]),
+    ]);
+
+    expect(state.projectCount).toBe(2);
+    expect(state.featureCount).toBe(3);
+    expect(state.getProject('/code/alpha')?.name).toBe('alpha');
+    expect(state.getProject('beta')?.path).toBe('/code/beta');
+    expect(state.getProject('missing')).toBeNull();
+    expect(state.getFeature('alpha', 'f2')?.name).toBe('f2');
+    expect(state.getFeature('alpha', 'missing')).toBeNull();
+  });
+
+  it('updates existing features and ignores unknown project or feature', () => {
+    const state = new DashboardState();
+    state.setProjects([proj('alpha', [feat('f1', { status: 'active' })])]);
+
+    state.updateFeature('/code/alpha', 'f1', { status: 'complete' });
+    expect(state.getFeature('alpha', 'f1')?.status).toBe('complete');
+
+    state.updateFeature('/code/alpha', 'unknown', { status: 'stale' });
+    state.updateFeature('/code/unknown', 'f1', { status: 'stale' });
+    expect(state.featureCount).toBe(1);
+  });
+
+  it('adds new features, replaces duplicates, and creates new projects when unseen', () => {
+    const state = new DashboardState();
+    state.addFeature('/code/new-proj', feat('f1', { status: 'active' }));
+    expect(state.projectCount).toBe(1);
+    expect(state.getProject('new-proj')?.features).toHaveLength(1);
+
+    state.addFeature('/code/new-proj', feat('f1', { status: 'complete' }));
+    expect(state.featureCount).toBe(1);
+    expect(state.getFeature('new-proj', 'f1')?.status).toBe('complete');
+
+    state.addFeature('/code/new-proj', feat('f2'));
+    expect(state.featureCount).toBe(2);
+  });
+
+  it('removes features and drops empty projects; supports removeProject directly', () => {
+    const state = new DashboardState();
+    state.setProjects([
+      proj('alpha', [feat('f1'), feat('f2')]),
+      proj('beta', [feat('f3')]),
+    ]);
+
+    state.removeFeature('/code/alpha', 'f1');
+    expect(state.projectCount).toBe(2);
+    expect(state.featureCount).toBe(2);
+
+    state.removeFeature('/code/alpha', 'f2');
+    expect(state.projectCount).toBe(1);
+    expect(state.getProject('alpha')).toBeNull();
+
+    state.removeProject('/code/beta');
+    expect(state.projectCount).toBe(0);
+    expect(state.featureCount).toBe(0);
   });
 });

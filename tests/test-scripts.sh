@@ -239,6 +239,21 @@ check_bin_sync() {
 
 check_bin_sync dev-workflow.cjs dev-checkpoint dev-orchestrator dev-plan dev-resume dev-review dev-wiki
 
+echo ""
+echo "--- CLI bundle hygiene ---"
+# Ensure server-only runtime (chokidar) and server bind flags/env ('0.0.0.0',
+# DEV_DASHBOARD_HOST) never leak into the unminified CLI bundle scanned by skills.sh.
+CLI_BUNDLE="$BIN_DIR/dev-workflow.cjs"
+for forbidden in chokidar 0.0.0.0 DEV_DASHBOARD_HOST; do
+  if grep -Fq "$forbidden" "$CLI_BUNDLE"; then
+    echo "FAIL: dev-workflow.cjs contains forbidden token '$forbidden'"
+    FAIL=$((FAIL + 1))
+  else
+    echo "PASS: dev-workflow.cjs free of '$forbidden'"
+    PASS=$((PASS + 1))
+  fi
+done
+
 # no-herdr guard: the orchestrator skill runs in-session; no worker/pane protocol
 # may reappear in the skill's hand-written files. Derived bundle copies are
 # regenerated from tools/dev-workflow-cli/src, so the guard targets SKILL.md and

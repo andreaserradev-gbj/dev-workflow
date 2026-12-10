@@ -1,8 +1,14 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm, unlink } from 'fs/promises';
-import { join } from 'path';
-import { tmpdir } from 'os';
-import { createWatcher, type Watcher, type WatcherCallbacks } from '../src/watcher.js';
+import { join, resolve } from 'path';
+import { homedir, tmpdir } from 'os';
+import {
+  createWatcher,
+  watchConfig,
+  type ConfigWatcher,
+  type Watcher,
+  type WatcherCallbacks,
+} from '../src/watcher.js';
 
 const MASTER_PLAN = `# test - Master Plan
 
@@ -332,5 +338,188 @@ describe('createWatcher', () => {
     await waitForEvents(500);
 
     expect(featureUpdated).toHaveLength(0);
+  });
+
+  it('regression: seeds startup .dev-archive features with archived flag so edits fire updated, not added', async () => {
+    const projectDir = join(tempDir, 'project-archive-seed');
+    const archiveDir = join(projectDir, '.dev-archive', 'seeded-archived');
+    await mkdir(archiveDir, { recursive: true });
+    await writeFile(join(archiveDir, '00-master-plan.md'), MASTER_PLAN);
+
+    const addedFlags: boolean[] = [];
+    const updatedFlags: boolean[] = [];
+    watcher = await createWatcher([tempDir], {
+      onFeatureAdded: (_p, _f, archived) => {
+        addedFlags.push(archived);
+        featureAdded.push({ projectPath: _p, featureName: _f });
+      },
+      onFeatureUpdated: (_p, _f, archived) => {
+        updatedFlags.push(archived);
+        featureUpdated.push({ projectPath: _p, featureName: _f });
+      },
+      onFeatureRemoved: (_p, _f) => {
+        featureRemoved.push({ projectPath: _p, featureName: _f });
+      },
+    });
+    await waitForEvents(300);
+    featureAdded.length = 0;
+    featureUpdated.length = 0;
+    addedFlags.length = 0;
+    updatedFlags.length = 0;
+
+    // Adding a second .md file to an already-seeded archived feature must fire
+    // onFeatureUpdated (knownFeatures already contains the archived key), NOT onFeatureAdded.
+    await writeFile(join(archiveDir, 'checkpoint.md'), CHECKPOINT);
+    await waitForEvents(500);
+
+    expect(featureAdded).toHaveLength(0);
+    expect(featureUpdated.length).toBeGreaterThanOrEqual(1);
+    expect(updatedFlags[0]).toBe(true);
+  });
+
+  it('regression: rescan cleanup removes stale .dev-archive dir without removing active .dev features', async () => {
+    const projectDir = join(tempDir, 'project-mixed-rescan');
+    const activeDir = join(projectDir, '.dev', 'active-feat');
+    const archiveDir = join(projectDir, '.dev-archive', 'archived-feat');
+    await mkdir(activeDir, { recursive: true });
+    await mkdir(archiveDir, { recursive: true });
+    await writeFile(join(activeDir, '00-master-plan.md'), MASTER_PLAN);
+    await writeFile(join(archiveDir, '00-master-plan.md'), MASTER_PLAN);
+
+    watcher = await createWatcher([tempDir], callbacks, { rescanIntervalMs: 300 });
+    await waitForEvents(300);
+    featureRemoved.length = 0;
+
+    // Delete only .dev-archive
+    await rm(join(projectDir, '.dev-archive'), { recursive: true, force: true });
+    await waitForEvents(800);
+
+    const removedNames = featureRemoved.map((e) => e.featureName);
+    expect(removedNames).toContain('archived-feat');
+    expect(removedNames).not.toContain('active-feat');
+  });
+
+  it('regression: ignores nested .dev directories inside .dev-archive when discovering active .dev dirs', async () => {
+    const projectDir = join(tempDir, 'project-nested-archive');
+    const nestedDev = join(projectDir, '.dev-archive', 'backup', '.dev', 'inner-feat');
+    await mkdir(nestedDev, { recursive: true });
+    await writeFile(join(nestedDev, '00-master-plan.md'), MASTER_PLAN);
+
+    const updatedEvents: Array<{ projectPath: string; featureName: string; archived: boolean }> =
+      [];
+    watcher = await createWatcher([tempDir], {
+      onFeatureAdded: (p, f, a) => updatedEvents.push({ projectPath: p, featureName: f, archived: a }),
+      onFeatureUpdated: (p, f, a) =>
+        updatedEvents.push({ projectPath: p, featureName: f, archived: a }),
+      onFeatureRemoved: () => {},
+    });
+    await waitForEvents(300);
+    updatedEvents.length = 0;
+
+    await writeFile(join(nestedDev, '00-master-plan.md'), MASTER_PLAN + '\n<!-- edit -->');
+    await waitForEvents(500);
+
+    // Every event must attribute to the outer .dev-archive (archived: true), never an active inner .dev
+    for (const ev of updatedEvents) {
+      expect(ev.archived).toBe(true);
+      expect(ev.projectPath).toBe(projectDir);
+    }
+  });
+});
+
+describe('watchConfig', () => {
+  let xdgDir: string;
+  let origXdg: string | undefined;
+  let configWatcher: ConfigWatcher | null;
+
+  beforeEach(async () => {
+    origXdg = process.env.XDG_CONFIG_HOME;
+    xdgDir = await mkdtemp(join(tmpdir(), 'watch-config-xdg-'));
+    process.env.XDG_CONFIG_HOME = xdgDir;
+    configWatcher = null;
+  });
+
+  afterEach(async () => {
+    if (configWatcher) {
+      await configWatcher.close();
+      configWatcher = null;
+    }
+    if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = origXdg;
+    await rm(xdgDir, { recursive: true, force: true });
+  });
+
+  async function writeXdgConfig(content: string): Promise<string> {
+    const dir = join(xdgDir, 'dev-dashboard');
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, 'config.json');
+    await writeFile(file, content, 'utf-8');
+    return file;
+  }
+
+  it('resolves default configPath lazily from XDG_CONFIG_HOME and normalizes scanDirs before expandHome', async () => {
+    await writeXdgConfig(JSON.stringify({ scanDirs: ['/initial'] }));
+
+    const received: string[][] = [];
+    // Omit configPath so watchConfig must resolve getConfigPath() lazily from XDG_CONFIG_HOME.
+    configWatcher = watchConfig({}, ['/initial'], (dirs) => received.push(dirs));
+    await waitForEvents(300);
+
+    await writeXdgConfig(
+      JSON.stringify({
+        scanDirs: ['  ~/projects  ', '~/projects', 42, '', '/extra'],
+      }),
+    );
+    await waitForEvents(1000);
+
+    expect(received).toHaveLength(1);
+    expect(received[0]).toEqual([resolve(homedir(), 'projects'), resolve('/extra')]);
+  });
+
+  it('debounces rapid config writes into a single callback', async () => {
+    const file = await writeXdgConfig(JSON.stringify({ scanDirs: ['/start'] }));
+
+    const received: string[][] = [];
+    configWatcher = watchConfig({}, ['/start'], (dirs) => received.push(dirs), file);
+    await waitForEvents(300);
+
+    await writeFile(file, JSON.stringify({ scanDirs: ['/one'] }), 'utf-8');
+    await writeFile(file, JSON.stringify({ scanDirs: ['/two'] }), 'utf-8');
+    await writeFile(file, JSON.stringify({ scanDirs: ['/three'] }), 'utf-8');
+    await waitForEvents(1000);
+
+    expect(received).toHaveLength(1);
+    expect(received[0]).toEqual([resolve('/three')]);
+  });
+
+  it('honors --scan CLI override precedence and ignores config file edits', async () => {
+    const file = await writeXdgConfig(JSON.stringify({ scanDirs: ['/from-file'] }));
+
+    const received: string[][] = [];
+    configWatcher = watchConfig(
+      { scan: ['/cli-wins'] },
+      ['/cli-wins'],
+      (dirs) => received.push(dirs),
+      file,
+    );
+    await waitForEvents(300);
+
+    await writeFile(file, JSON.stringify({ scanDirs: ['/edited-file'] }), 'utf-8');
+    await waitForEvents(1000);
+
+    expect(received).toHaveLength(0);
+  });
+
+  it('ignores invalid JSON writes without invoking callback', async () => {
+    const file = await writeXdgConfig(JSON.stringify({ scanDirs: ['/valid'] }));
+
+    const received: string[][] = [];
+    configWatcher = watchConfig({}, ['/valid'], (dirs) => received.push(dirs), file);
+    await waitForEvents(300);
+
+    await writeFile(file, '{ not json', 'utf-8');
+    await waitForEvents(1000);
+
+    expect(received).toHaveLength(0);
   });
 });

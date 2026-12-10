@@ -1,6 +1,11 @@
 import chokidar from 'chokidar';
 import fg from 'fast-glob';
-import { dirname, sep } from 'path';
+import { readFile } from 'fs/promises';
+import { basename, dirname, sep } from 'path';
+import type { CliOverrides, DashboardConfig } from './types.js';
+import { expandHome, getConfigPath, normalizeScanDirs } from './config.js';
+import { buildGlobPatterns } from './scanner.js';
+import { validateScanDirs } from './server-config.js';
 
 export interface WatcherCallbacks {
   onFeatureUpdated: (projectPath: string, featureName: string, archived: boolean) => void;
@@ -60,22 +65,28 @@ function parsePath(filePath: string): ParsedPath | null {
  */
 async function findDevDirs(scanDirs: string[], maxDepth = 3): Promise<string[]> {
   const allDevDirs: string[] = [];
+  const devPatterns = buildGlobPatterns(maxDepth, '.dev');
+  const archivePatterns = buildGlobPatterns(maxDepth, '.dev-archive');
+
   for (const scanDir of scanDirs) {
-    const patterns: string[] = [];
-    for (let d = 0; d < maxDepth; d++) {
-      const prefix = d === 0 ? '' : new Array(d).fill('*').join('/') + '/';
-      patterns.push(prefix + '.dev');
-      patterns.push(prefix + '.dev-archive');
-    }
     try {
-      const dirs = await fg(patterns, {
-        cwd: scanDir,
-        onlyDirectories: true,
-        absolute: true,
-        dot: true,
-        ignore: ['**/node_modules/**'],
-      });
-      allDevDirs.push(...dirs);
+      const [devDirs, archiveDirs] = await Promise.all([
+        fg(devPatterns, {
+          cwd: scanDir,
+          onlyDirectories: true,
+          absolute: true,
+          dot: true,
+          ignore: ['**/node_modules/**', '**/.dev-archive/**'],
+        }),
+        fg(archivePatterns, {
+          cwd: scanDir,
+          onlyDirectories: true,
+          absolute: true,
+          dot: true,
+          ignore: ['**/node_modules/**'],
+        }),
+      ]);
+      allDevDirs.push(...devDirs, ...archiveDirs);
     } catch {
       // scanDir doesn't exist or isn't accessible
     }
@@ -91,8 +102,9 @@ export async function createWatcher(
   const debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
   const rescanIntervalMs = options.rescanIntervalMs ?? DEFAULT_RESCAN_INTERVAL_MS;
 
-  // Track known features to distinguish add vs update
-  const knownFeatures = new Set<string>();
+  // Track known features (with parsed metadata) to distinguish add vs update
+  // and cleanly prune removed directories during rescans.
+  const knownFeatures = new Map<string, ParsedPath>();
 
   // Debounce timers per feature key
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -161,19 +173,19 @@ export async function createWatcher(
         }
       }
 
-      // Remove stale .dev directories that no longer exist
+      // Remove stale .dev / .dev-archive directories that no longer exist
       for (const dir of watchedDevDirs) {
         if (!currentSet.has(dir)) {
           watchedDevDirs.delete(dir);
           watcher.unwatch(dir);
 
-          // Extract projectPath from .dev dir (dir is /path/to/project/.dev)
+          // Extract projectPath and archive flag from dir (/path/to/project/.dev or .dev-archive)
           const projectPath = dirname(dir);
+          const isArchiveDir = basename(dir) === '.dev-archive';
 
-          // Find and remove all features belonging to this project
-          for (const key of knownFeatures) {
-            const parsed = parsePath(key);
-            if (parsed && parsed.projectPath === projectPath) {
+          // Find and remove all features belonging to this removed dir
+          for (const [key, meta] of Array.from(knownFeatures.entries())) {
+            if (meta.projectPath === projectPath && meta.archived === isArchiveDir) {
               knownFeatures.delete(key);
               // Clear any pending debounce
               const existingTimer = timers.get(key);
@@ -182,7 +194,7 @@ export async function createWatcher(
                 timers.delete(key);
                 pendingEvents.delete(key);
               }
-              callbacks.onFeatureRemoved(parsed.projectPath, parsed.featureName);
+              callbacks.onFeatureRemoved(meta.projectPath, meta.featureName);
             }
           }
         }
@@ -210,7 +222,7 @@ export async function createWatcher(
     if (knownFeatures.has(key)) {
       scheduleEvent(parsed.projectPath, parsed.featureName, 'updated', parsed.archived);
     } else {
-      knownFeatures.add(key);
+      knownFeatures.set(key, parsed);
       scheduleEvent(parsed.projectPath, parsed.featureName, 'added', parsed.archived);
     }
   });
@@ -221,7 +233,7 @@ export async function createWatcher(
     if (!parsed) return;
 
     const key = featureKey(parsed.projectPath, parsed.featureName, parsed.archived);
-    knownFeatures.add(key);
+    knownFeatures.set(key, parsed);
     scheduleEvent(parsed.projectPath, parsed.featureName, 'updated', parsed.archived);
   });
 
@@ -257,7 +269,8 @@ export async function createWatcher(
       const fullPath = `${dir}${sep}${file}`;
       const parsed = parsePath(fullPath);
       if (parsed) {
-        knownFeatures.add(featureKey(parsed.projectPath, parsed.featureName));
+        const key = featureKey(parsed.projectPath, parsed.featureName, parsed.archived);
+        knownFeatures.set(key, parsed);
       }
     }
   }
@@ -272,6 +285,61 @@ export async function createWatcher(
       timers.clear();
       pendingEvents.clear();
       await watcher.close();
+    },
+  };
+}
+
+export interface ConfigWatcher {
+  close: () => Promise<void>;
+}
+
+/**
+ * Watch the config file for changes and invoke the callback when scanDirs change.
+ * CLI overrides take precedence — if scanDirs were set via CLI, file changes are ignored.
+ */
+export function watchConfig(
+  cliOverrides: CliOverrides,
+  currentScanDirs: string[],
+  onScanDirsChanged: (newDirs: string[]) => void,
+  configPath: string = getConfigPath(),
+): ConfigWatcher {
+  let lastDirs = JSON.stringify(currentScanDirs);
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const watcher = chokidar.watch(configPath, {
+    ignoreInitial: true,
+    awaitWriteFinish: { stabilityThreshold: 200, pollInterval: 50 },
+  });
+
+  watcher.on('change', async () => {
+    if (cliOverrides.scan) return;
+
+    // Debounce rapid writes
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(async () => {
+      try {
+        const raw = await readFile(configPath, 'utf-8');
+        const fileConfig: Partial<DashboardConfig> = JSON.parse(raw);
+        const newDirs = normalizeScanDirs(fileConfig.scanDirs).map(expandHome);
+        const serialized = JSON.stringify(newDirs);
+        if (serialized !== lastDirs) {
+          lastDirs = serialized;
+          await validateScanDirs(newDirs);
+          onScanDirsChanged(newDirs);
+        }
+      } catch {
+        // Invalid JSON or read error — ignore until next change
+      }
+    }, 100);
+  });
+
+  return {
+    close: () => {
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
+      }
+      return watcher.close();
     },
   };
 }

@@ -5,7 +5,7 @@ import { tmpdir } from 'os';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { execFile } from 'node:child_process';
-import { DashboardState } from '../src/server/state.js';
+import { DashboardState } from 'dev-workflow-core/live';
 import { registerApiRoutes } from '../src/server/api.js';
 import type { Feature, Project } from '../src/shared/types.js';
 
