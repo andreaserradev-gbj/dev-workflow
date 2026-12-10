@@ -2,14 +2,10 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { loadConfig, parseCliArgs, watchConfig } from './config.js';
-import { scanProjects } from './scanner.js';
-import { DashboardState } from './state.js';
-import { registerApiRoutes } from './api.js';
-import { createWsBroadcaster } from './ws.js';
-import { createWatcher } from './watcher.js';
-import { parseFeature } from './parser.js';
 import { generateWiki } from 'dev-workflow-core';
+import { createLivePortfolio, loadConfig, parseCliArgs } from 'dev-workflow-core/live';
+import { createTerminalCache, registerApiRoutes } from './api.js';
+import { createWsBroadcaster } from './ws.js';
 
 // Works in both ESM (dev/tsc build) and CJS (esbuild bundle)
 const __dirname = import.meta.url
@@ -21,7 +17,17 @@ async function main(): Promise<void> {
   const config = await loadConfig(cliOverrides);
 
   const app = Fastify({ logger: false });
-  const state = new DashboardState();
+  const terminalCache = createTerminalCache(config.terminal);
+
+  // Live portfolio — owns initial scan, sorted state, .dev/ watching,
+  // config.json watching, and the 5-minute sleep/wake diffing rescan.
+  const portfolio = await createLivePortfolio(config.scanDirs, {
+    watchConfig: true,
+    cliOverrides,
+    onError: (err, context) => {
+      console.error(`Portfolio ${context} error:`, err);
+    },
+  });
 
   // Wiki regeneration helper (debounced for watcher bursts)
   let wikiTimer: ReturnType<typeof setTimeout> | null = null;
@@ -31,29 +37,27 @@ async function main(): Promise<void> {
     const wikiDir = config.wikiDir;
     wikiTimer = setTimeout(async () => {
       try {
-        await generateWiki(state.getProjects(), wikiDir);
+        await generateWiki(portfolio.getProjects(), wikiDir);
       } catch (err) {
         console.error('Wiki generation failed:', err);
       }
     }, 500);
   }
 
-  // Scan projects
-  const projects = await scanProjects(config.scanDirs);
-  state.setProjects(projects);
-  state.setTerminal(config.terminal);
-
   // Initial wiki generation (with README + Obsidian stub)
   if (config.wikiDir) {
     try {
-      await generateWiki(projects, config.wikiDir, { includeReadme: true, initObsidian: true });
+      await generateWiki(portfolio.getProjects(), config.wikiDir, {
+        includeReadme: true,
+        initObsidian: true,
+      });
     } catch (err) {
       console.error('Initial wiki generation failed:', err);
     }
   }
 
   // Mount API routes
-  registerApiRoutes(app, state);
+  registerApiRoutes(app, portfolio, terminalCache);
 
   // Serve static frontend (production build)
   const clientDir = resolve(__dirname, '../client');
@@ -76,7 +80,7 @@ async function main(): Promise<void> {
   }
 
   // Start server — bind to loopback by default; LAN exposure is opt-in
-  // (--lan / --host / DEV_DASHBOARD_HOST). See config.ts for precedence.
+  // (--lan / --host / DEV_DASHBOARD_HOST). See server-config.ts for precedence.
   await app.listen({ port: config.port, host: config.host });
 
   const exposedToLan = config.host === '0.0.0.0' || config.host === '::';
@@ -89,98 +93,40 @@ async function main(): Promise<void> {
   }
 
   // WebSocket broadcaster — attach to the running HTTP server
-  const broadcaster = createWsBroadcaster(app.server, state);
+  const broadcaster = createWsBroadcaster(app.server, portfolio);
 
-  // Watcher callbacks — shared between initial and reloaded watchers
-  const watcherCallbacks = {
-    onFeatureUpdated: async (projectPath: string, featureName: string, archived: boolean) => {
-      const subdir = archived ? '.dev-archive' : '.dev';
-      const featureDir = resolve(projectPath, subdir, featureName);
-      const feature = await parseFeature(featureDir, featureName);
-      if (archived) feature.status = 'archived';
-      state.updateFeature(projectPath, featureName, feature);
-      broadcaster.broadcast({
-        type: 'feature_updated',
-        project: projectPath,
-        feature: featureName,
-        data: feature,
-      });
-      scheduleWikiRegen();
-    },
-    onFeatureAdded: async (projectPath: string, featureName: string, archived: boolean) => {
-      const subdir = archived ? '.dev-archive' : '.dev';
-      const featureDir = resolve(projectPath, subdir, featureName);
-      const feature = await parseFeature(featureDir, featureName);
-      if (archived) feature.status = 'archived';
-      state.addFeature(projectPath, feature);
-      broadcaster.broadcast({
-        type: 'feature_added',
-        project: projectPath,
-        feature,
-      });
-      scheduleWikiRegen();
-    },
-    onFeatureRemoved: (projectPath: string, featureName: string) => {
-      state.removeFeature(projectPath, featureName);
-      broadcaster.broadcast({
-        type: 'feature_removed',
-        project: projectPath,
-        feature: featureName,
-      });
-      scheduleWikiRegen();
-    },
-  };
-
-  // File watcher — re-parse changed features and push updates via WebSocket
-  let featureWatcher = await createWatcher(config.scanDirs, watcherCallbacks);
-  let currentScanDirs = config.scanDirs;
-
-  // Config watcher — reload scanDirs on config file changes
-  watchConfig(cliOverrides, config.scanDirs, async (newDirs) => {
-    console.log(`Config changed — rescanning: ${newDirs.join(', ')}`);
-    await featureWatcher.close();
-    currentScanDirs = newDirs;
-    const projects = await scanProjects(newDirs);
-    state.setProjects(projects);
-    featureWatcher = await createWatcher(newDirs, watcherCallbacks);
-    broadcaster.broadcast({ type: 'full_refresh', data: { projects: state.getProjects() } });
-    if (config.wikiDir) {
-      try {
-        await generateWiki(state.getProjects(), config.wikiDir);
-      } catch (err) {
-        console.error('Wiki generation failed after config reload:', err);
-      }
-    }
-    console.log(`Reloaded: ${state.projectCount} projects with ${state.featureCount} features`);
-  });
-
-  // Periodic full rescan — safety net for missed watcher events. chokidar v4
-  // (no bundled fsevents) silently drops fs.watch events on macOS, especially
-  // across sleep/wake cycles on long-running processes. We diff against the
-  // current in-memory state and only broadcast when something actually changed.
-  const FULL_RESCAN_INTERVAL_MS = 5 * 60 * 1000;
-  setInterval(async () => {
-    try {
-      const before = JSON.stringify(state.getProjects());
-      const projects = await scanProjects(currentScanDirs);
-      state.setProjects(projects);
-      const after = JSON.stringify(state.getProjects());
-      if (before !== after) {
-        broadcaster.broadcast({ type: 'full_refresh', data: { projects: state.getProjects() } });
-        scheduleWikiRegen();
+  // Subscribe to live portfolio events for WS broadcast + wiki regeneration
+  portfolio.subscribe((event) => {
+    if (event.type === 'full_refresh') {
+      broadcaster.broadcast({ type: 'full_refresh', data: { projects: event.projects } });
+      if (event.reason === 'config_reload') {
         console.log(
-          `Periodic rescan picked up changes: ${state.projectCount} projects with ${state.featureCount} features`,
+          `Config changed — reloaded: ${portfolio.projectCount} projects with ${portfolio.featureCount} features`,
         );
+        if (config.wikiDir) {
+          void generateWiki(event.projects, config.wikiDir).catch((err) => {
+            console.error('Wiki generation failed after config reload:', err);
+          });
+        }
+      } else {
+        scheduleWikiRegen();
+        if (event.reason === 'periodic_rescan') {
+          console.log(
+            `Periodic rescan picked up changes: ${portfolio.projectCount} projects with ${portfolio.featureCount} features`,
+          );
+        }
       }
-    } catch (err) {
-      console.error('Periodic rescan failed:', err);
+      return;
     }
-  }, FULL_RESCAN_INTERVAL_MS);
+
+    broadcaster.broadcast(event);
+    scheduleWikiRegen();
+  });
 
   console.log(
     `dev-dashboard running at http://localhost:${config.port} — scanning ${config.scanDirs.length} directories`,
   );
-  console.log(`Found ${state.projectCount} projects with ${state.featureCount} features`);
+  console.log(`Found ${portfolio.projectCount} projects with ${portfolio.featureCount} features`);
 }
 
 main().catch((err) => {

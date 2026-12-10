@@ -10269,6 +10269,30 @@ function buildGlobPatterns(maxDepth, dirName = ".dev") {
   }
   return patterns;
 }
+function sortProjects(projects) {
+  return projects.map((p) => ({
+    ...p,
+    features: [...p.features].sort((a, b) => {
+      const statusDelta = (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99);
+      if (statusDelta !== 0) return statusDelta;
+      return a.name.localeCompare(b.name);
+    })
+  })).sort((a, b) => {
+    const aDate = latestCheckpointMs(a);
+    const bDate = latestCheckpointMs(b);
+    if (aDate !== bDate) return bDate - aDate;
+    return a.name.localeCompare(b.name);
+  });
+}
+function latestCheckpointMs(project) {
+  let max = 0;
+  for (const f of project.features) {
+    if (!f.lastCheckpoint) continue;
+    const t = new Date(f.lastCheckpoint).getTime();
+    if (Number.isFinite(t) && t > max) max = t;
+  }
+  return max;
+}
 
 // ../dev-workflow-core/src/writer.ts
 var import_promises3 = require("fs/promises");
@@ -11892,11 +11916,11 @@ async function list(args) {
     if (projectFilter && !matchesProject(p, projectFilter)) return false;
     return p.features.length > 0;
   });
-  sortListing(filtered);
+  const sorted = sortProjects(filtered);
   if (json) {
     const payload = {
       scanDirs,
-      projects: filtered.map((p) => ({
+      projects: sorted.map((p) => ({
         name: p.name,
         path: p.path,
         features: p.features.map((f) => featureJson(f, p.path))
@@ -11905,7 +11929,7 @@ async function list(args) {
     console.log(JSON.stringify(payload, null, 2));
     return 0;
   }
-  printText(filtered, scanDirs);
+  printText(sorted, scanDirs);
   return 0;
 }
 function keepFeature(f, opts) {
@@ -11913,38 +11937,6 @@ function keepFeature(f, opts) {
   if (statusFilter) return f.status === statusFilter;
   if (!all && f.status === "archived") return false;
   return true;
-}
-function sortListing(projects) {
-  for (const p of projects) {
-    p.features.sort((a, b) => {
-      const statusDelta = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
-      if (statusDelta !== 0) return statusDelta;
-      return a.name.localeCompare(b.name);
-    });
-  }
-  projects.sort((a, b) => {
-    const aDate = mostRecentCheckpoint(a);
-    const bDate = mostRecentCheckpoint(b);
-    if (aDate && bDate) {
-      const delta = bDate - aDate;
-      if (delta !== 0) return delta;
-    } else if (aDate && !bDate) {
-      return -1;
-    } else if (!aDate && bDate) {
-      return 1;
-    }
-    return a.name.localeCompare(b.name);
-  });
-}
-function mostRecentCheckpoint(p) {
-  let max = 0;
-  for (const f of p.features) {
-    const cp = f.lastCheckpoint;
-    if (!cp) continue;
-    const ms = new Date(cp).getTime();
-    if (Number.isFinite(ms) && ms > max) max = ms;
-  }
-  return max > 0 ? max : null;
 }
 function featureJson(f, projectPath) {
   return {

@@ -8,3 +8,4 @@ export * from './state.js';
 export * from './config.js';
 export * from './server-config.js';
 export * from './watcher.js';
+export * from './live-portfolio.js';

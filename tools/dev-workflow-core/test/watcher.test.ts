@@ -339,6 +339,92 @@ describe('createWatcher', () => {
 
     expect(featureUpdated).toHaveLength(0);
   });
+
+  it('regression: seeds startup .dev-archive features with archived flag so edits fire updated, not added', async () => {
+    const projectDir = join(tempDir, 'project-archive-seed');
+    const archiveDir = join(projectDir, '.dev-archive', 'seeded-archived');
+    await mkdir(archiveDir, { recursive: true });
+    await writeFile(join(archiveDir, '00-master-plan.md'), MASTER_PLAN);
+
+    const addedFlags: boolean[] = [];
+    const updatedFlags: boolean[] = [];
+    watcher = await createWatcher([tempDir], {
+      onFeatureAdded: (_p, _f, archived) => {
+        addedFlags.push(archived);
+        featureAdded.push({ projectPath: _p, featureName: _f });
+      },
+      onFeatureUpdated: (_p, _f, archived) => {
+        updatedFlags.push(archived);
+        featureUpdated.push({ projectPath: _p, featureName: _f });
+      },
+      onFeatureRemoved: (_p, _f) => {
+        featureRemoved.push({ projectPath: _p, featureName: _f });
+      },
+    });
+    await waitForEvents(300);
+    featureAdded.length = 0;
+    featureUpdated.length = 0;
+    addedFlags.length = 0;
+    updatedFlags.length = 0;
+
+    // Adding a second .md file to an already-seeded archived feature must fire
+    // onFeatureUpdated (knownFeatures already contains the archived key), NOT onFeatureAdded.
+    await writeFile(join(archiveDir, 'checkpoint.md'), CHECKPOINT);
+    await waitForEvents(500);
+
+    expect(featureAdded).toHaveLength(0);
+    expect(featureUpdated.length).toBeGreaterThanOrEqual(1);
+    expect(updatedFlags[0]).toBe(true);
+  });
+
+  it('regression: rescan cleanup removes stale .dev-archive dir without removing active .dev features', async () => {
+    const projectDir = join(tempDir, 'project-mixed-rescan');
+    const activeDir = join(projectDir, '.dev', 'active-feat');
+    const archiveDir = join(projectDir, '.dev-archive', 'archived-feat');
+    await mkdir(activeDir, { recursive: true });
+    await mkdir(archiveDir, { recursive: true });
+    await writeFile(join(activeDir, '00-master-plan.md'), MASTER_PLAN);
+    await writeFile(join(archiveDir, '00-master-plan.md'), MASTER_PLAN);
+
+    watcher = await createWatcher([tempDir], callbacks, { rescanIntervalMs: 300 });
+    await waitForEvents(300);
+    featureRemoved.length = 0;
+
+    // Delete only .dev-archive
+    await rm(join(projectDir, '.dev-archive'), { recursive: true, force: true });
+    await waitForEvents(800);
+
+    const removedNames = featureRemoved.map((e) => e.featureName);
+    expect(removedNames).toContain('archived-feat');
+    expect(removedNames).not.toContain('active-feat');
+  });
+
+  it('regression: ignores nested .dev directories inside .dev-archive when discovering active .dev dirs', async () => {
+    const projectDir = join(tempDir, 'project-nested-archive');
+    const nestedDev = join(projectDir, '.dev-archive', 'backup', '.dev', 'inner-feat');
+    await mkdir(nestedDev, { recursive: true });
+    await writeFile(join(nestedDev, '00-master-plan.md'), MASTER_PLAN);
+
+    const updatedEvents: Array<{ projectPath: string; featureName: string; archived: boolean }> =
+      [];
+    watcher = await createWatcher([tempDir], {
+      onFeatureAdded: (p, f, a) => updatedEvents.push({ projectPath: p, featureName: f, archived: a }),
+      onFeatureUpdated: (p, f, a) =>
+        updatedEvents.push({ projectPath: p, featureName: f, archived: a }),
+      onFeatureRemoved: () => {},
+    });
+    await waitForEvents(300);
+    updatedEvents.length = 0;
+
+    await writeFile(join(nestedDev, '00-master-plan.md'), MASTER_PLAN + '\n<!-- edit -->');
+    await waitForEvents(500);
+
+    // Every event must attribute to the outer .dev-archive (archived: true), never an active inner .dev
+    for (const ev of updatedEvents) {
+      expect(ev.archived).toBe(true);
+      expect(ev.projectPath).toBe(projectDir);
+    }
+  });
 });
 
 describe('watchConfig', () => {

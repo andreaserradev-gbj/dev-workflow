@@ -1,6 +1,6 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import type { Server } from 'http';
-import type { DashboardState } from './state.js';
+import type { DashboardState } from 'dev-workflow-core/live';
 import type { WsEvent } from '../shared/types.js';
 
 export interface WsBroadcaster {
@@ -9,7 +9,10 @@ export interface WsBroadcaster {
   readonly clientCount: number;
 }
 
-export function createWsBroadcaster(server: Server, state: DashboardState): WsBroadcaster {
+export function createWsBroadcaster(
+  server: Server,
+  state: Pick<DashboardState, 'getProjects'>,
+): WsBroadcaster {
   const wss = new WebSocketServer({ server });
 
   wss.on('connection', (ws) => {

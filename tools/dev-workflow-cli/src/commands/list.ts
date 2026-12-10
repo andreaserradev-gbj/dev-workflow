@@ -1,11 +1,12 @@
 import { join } from 'path';
 import {
   scanProjects,
-  STATUS_ORDER,
+  sortProjects,
   matchesProject,
   resolveScanDirs,
   type Feature,
   type FeatureStatus,
+  type Project,
 } from 'dev-workflow-core';
 import { parseFlags } from '../index.js';
 
@@ -19,12 +20,6 @@ const VALID_STATUSES: ReadonlySet<FeatureStatus> = new Set([
   'empty',
   'archived',
 ]);
-
-interface ListedProject {
-  name: string;
-  path: string;
-  features: Feature[];
-}
 
 export async function list(args: string[]): Promise<number> {
   const { flags } = parseFlags(args);
@@ -57,12 +52,12 @@ export async function list(args: string[]): Promise<number> {
       return p.features.length > 0;
     });
 
-  sortListing(filtered);
+  const sorted = sortProjects(filtered);
 
   if (json) {
     const payload = {
       scanDirs,
-      projects: filtered.map((p) => ({
+      projects: sorted.map((p) => ({
         name: p.name,
         path: p.path,
         features: p.features.map((f) => featureJson(f, p.path)),
@@ -72,7 +67,7 @@ export async function list(args: string[]): Promise<number> {
     return 0;
   }
 
-  printText(filtered, scanDirs);
+  printText(sorted, scanDirs);
   return 0;
 }
 
@@ -93,43 +88,6 @@ function keepFeature(f: Feature, opts: FilterOpts): boolean {
   return true;
 }
 
-// ─── Sorting ───────────────────────────────────────────────────────────
-
-function sortListing(projects: ListedProject[]): void {
-  for (const p of projects) {
-    p.features.sort((a, b) => {
-      const statusDelta = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
-      if (statusDelta !== 0) return statusDelta;
-      return a.name.localeCompare(b.name);
-    });
-  }
-
-  projects.sort((a, b) => {
-    const aDate = mostRecentCheckpoint(a);
-    const bDate = mostRecentCheckpoint(b);
-    if (aDate && bDate) {
-      const delta = bDate - aDate;
-      if (delta !== 0) return delta;
-    } else if (aDate && !bDate) {
-      return -1;
-    } else if (!aDate && bDate) {
-      return 1;
-    }
-    return a.name.localeCompare(b.name);
-  });
-}
-
-function mostRecentCheckpoint(p: ListedProject): number | null {
-  let max = 0;
-  for (const f of p.features) {
-    const cp = f.lastCheckpoint;
-    if (!cp) continue;
-    const ms = new Date(cp).getTime();
-    if (Number.isFinite(ms) && ms > max) max = ms;
-  }
-  return max > 0 ? max : null;
-}
-
 // ─── Output ────────────────────────────────────────────────────────────
 
 function featureJson(f: Feature, projectPath: string) {
@@ -142,7 +100,7 @@ function featureJson(f: Feature, projectPath: string) {
   };
 }
 
-function printText(projects: ListedProject[], scanDirs: string[]): void {
+function printText(projects: Project[], scanDirs: string[]): void {
   if (projects.length === 0) {
     const where = scanDirs.join(', ');
     console.log(`No features found under: ${where}`);

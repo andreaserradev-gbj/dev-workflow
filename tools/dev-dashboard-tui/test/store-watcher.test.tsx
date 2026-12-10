@@ -2,105 +2,179 @@ import { Text } from 'ink';
 import { render } from 'ink-testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from 'dev-workflow-core/types';
-import type { WatcherCallbacks } from 'dev-workflow-core/live';
+import type {
+  LivePortfolio,
+  PortfolioEvent,
+  PortfolioListener,
+} from 'dev-workflow-core/live';
 
-// Mock the scan + watcher so the store's live-refresh wiring is exercised with
-// no fs and a controllable watcher. sortProjects is identity here — ordering is
-// covered by store.test.ts and out of scope. Real timers + vi.waitFor drive the
-// assertions: React 19's scheduler flushes passive effects via MessageChannel,
-// which fake timers can't pump, so waitFor (real event loop) is what settles the
-// rescans deterministically.
-vi.mock('dev-workflow-core', () => ({ scanProjects: vi.fn() }));
+// Mock createLivePortfolio so useStore's live-refresh, reload, error, and
+// teardown wiring is exercised with no fs and controllable events. Real timers
+// + vi.waitFor drive the assertions (React 19's scheduler uses MessageChannel,
+// which fake timers cannot pump).
 vi.mock('dev-workflow-core/live', () => ({
-  sortProjects: (projects: Project[]) => projects,
-  createWatcher: vi.fn(),
+  createLivePortfolio: vi.fn(),
 }));
 
-import { scanProjects } from 'dev-workflow-core';
-import { createWatcher } from 'dev-workflow-core/live';
-import { useStore } from '../src/hooks/useStore.js';
+import { createLivePortfolio } from 'dev-workflow-core/live';
+import { useStore, type Store } from '../src/hooks/useStore.js';
 
-const mockScan = vi.mocked(scanProjects);
-const mockCreateWatcher = vi.mocked(createWatcher);
-
-const FULL_RESCAN_INTERVAL_MS = 5 * 60 * 1000;
+const mockCreateLivePortfolio = vi.mocked(createLivePortfolio);
 
 function project(name: string): Project {
   return { name, path: `/repos/${name}`, features: [] };
 }
 
-// Renders the store so its effects (scan + watcher) run; the text is unused.
-function Harness({ scanDirs }: { scanDirs: string[] }) {
-  const store = useStore(scanDirs);
+let latestStore: Store | null = null;
+
+function Harness({ scanDirs, watchConfig }: { scanDirs: string[]; watchConfig?: boolean }) {
+  const store = useStore(scanDirs, { watchConfig });
+  latestStore = store;
   return <Text>{`${store.phase}:${store.projects.length}:${store.revision}`}</Text>;
 }
 
-let capturedCallbacks: WatcherCallbacks | null;
-const closeSpy = vi.fn(() => Promise.resolve());
+interface FakePortfolio {
+  portfolio: LivePortfolio;
+  emit: (event: PortfolioEvent) => void;
+  setProjects: (next: Project[]) => void;
+  refreshSpy: ReturnType<typeof vi.fn>;
+  closeSpy: ReturnType<typeof vi.fn>;
+}
+
+function makeFakePortfolio(initial: Project[]): FakePortfolio {
+  let current = initial;
+  const listeners = new Set<PortfolioListener>();
+  const closeSpy = vi.fn(() => Promise.resolve());
+  const emit = (event: PortfolioEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+  const refreshSpy = vi.fn(async () => {
+    emit({ type: 'full_refresh', projects: current, reason: 'manual_refresh' });
+    return current;
+  });
+
+  const portfolio = {
+    getProjects: () => current,
+    subscribe: (listener: PortfolioListener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    refresh: refreshSpy,
+    close: closeSpy,
+  } as unknown as LivePortfolio;
+
+  return {
+    portfolio,
+    emit,
+    setProjects: (next: Project[]) => {
+      current = next;
+    },
+    refreshSpy,
+    closeSpy,
+  };
+}
 
 describe('useStore live refresh', () => {
+  let fake: FakePortfolio;
+
   beforeEach(() => {
-    capturedCallbacks = null;
-    closeSpy.mockClear();
-    mockScan.mockReset();
-    mockScan.mockResolvedValue([project('alpha')]);
-    mockCreateWatcher.mockReset();
-    mockCreateWatcher.mockImplementation((_dirs, callbacks) => {
-      capturedCallbacks = callbacks;
-      return Promise.resolve({ close: closeSpy });
-    });
+    latestStore = null;
+    fake = makeFakePortfolio([project('alpha')]);
+    mockCreateLivePortfolio.mockReset();
+    mockCreateLivePortfolio.mockResolvedValue(fake.portfolio);
   });
 
-  it('scans once and starts a single watcher on mount', async () => {
-    const { unmount } = render(<Harness scanDirs={['/x']} />);
+  it('creates a single LivePortfolio on mount and transitions to ready', async () => {
+    const { lastFrame, unmount } = render(<Harness scanDirs={['/x']} watchConfig />);
     await vi.waitFor(() => {
-      expect(mockScan).toHaveBeenCalledTimes(1);
-      expect(mockCreateWatcher).toHaveBeenCalledTimes(1);
-      expect(capturedCallbacks).not.toBeNull();
+      expect(mockCreateLivePortfolio).toHaveBeenCalledTimes(1);
+      expect(mockCreateLivePortfolio).toHaveBeenCalledWith(['/x'], { watchConfig: true });
+      expect(lastFrame()).toContain('ready:1:0');
     });
     unmount();
   });
 
-  it('rescans on each watcher event (added / updated / removed)', async () => {
-    const { unmount } = render(<Harness scanDirs={['/x']} />);
-    await vi.waitFor(() => expect(capturedCallbacks).not.toBeNull());
-    await vi.waitFor(() => expect(mockScan).toHaveBeenCalledTimes(1));
+  it('updates projects and bumps revision on each portfolio event', async () => {
+    const { lastFrame, unmount } = render(<Harness scanDirs={['/x']} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('ready:1:0'));
 
-    capturedCallbacks!.onFeatureUpdated('/x/proj', 'feat', false);
-    await vi.waitFor(() => expect(mockScan).toHaveBeenCalledTimes(2));
+    fake.setProjects([project('alpha'), project('beta')]);
+    fake.emit({
+      type: 'feature_added',
+      project: '/repos/beta',
+      feature: {
+        name: 'f1',
+        status: 'active',
+        progress: null,
+        currentPhase: null,
+        lastCheckpoint: null,
+        created: null,
+        lastUpdated: null,
+        nextAction: null,
+        branch: null,
+        summary: null,
+        tags: [],
+      },
+    });
+    await vi.waitFor(() => expect(lastFrame()).toContain('ready:2:1'));
 
-    capturedCallbacks!.onFeatureAdded('/x/proj', 'feat2', false);
-    await vi.waitFor(() => expect(mockScan).toHaveBeenCalledTimes(3));
+    fake.emit({
+      type: 'feature_removed',
+      project: '/repos/beta',
+      feature: 'f1',
+    });
+    await vi.waitFor(() => expect(lastFrame()).toContain('ready:2:2'));
 
-    capturedCallbacks!.onFeatureRemoved('/x/proj', 'feat');
-    await vi.waitFor(() => expect(mockScan).toHaveBeenCalledTimes(4));
+    fake.emit({
+      type: 'full_refresh',
+      projects: [project('alpha')],
+      reason: 'config_reload',
+    });
+    await vi.waitFor(() => expect(lastFrame()).toContain('ready:2:3'));
+
     unmount();
   });
 
-  it('registers the periodic safety-net rescan and it triggers a full rescan', async () => {
-    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
-    const { unmount } = render(<Harness scanDirs={['/x']} />);
-    await vi.waitFor(() => expect(mockScan).toHaveBeenCalledTimes(1));
+  it('manual reload() calls portfolio.refresh() and bumps revision', async () => {
+    const { lastFrame, unmount } = render(<Harness scanDirs={['/x']} />);
+    await vi.waitFor(() => expect(lastFrame()).toContain('ready:1:0'));
 
-    // The store registers exactly one interval at the safety-net cadence (ink's
-    // own internals use other delays, so the 5-min delay is a clean fingerprint).
-    const periodic = setIntervalSpy.mock.calls.find((c) => c[1] === FULL_RESCAN_INTERVAL_MS);
-    expect(periodic).toBeDefined();
-
-    // Firing that registered callback must drive a full rescan (same bump path
-    // the watcher events use), without waiting the real five minutes.
-    (periodic![0] as () => void)();
-    await vi.waitFor(() => expect(mockScan).toHaveBeenCalledTimes(2));
-
-    setIntervalSpy.mockRestore();
+    latestStore!.reload();
+    await vi.waitFor(() => {
+      expect(fake.refreshSpy).toHaveBeenCalledTimes(1);
+      expect(lastFrame()).toContain('ready:1:1');
+    });
     unmount();
   });
 
-  it('closes the watcher on unmount (no leaked fs handles)', async () => {
-    const { unmount } = render(<Harness scanDirs={['/x']} />);
-    await vi.waitFor(() => expect(mockCreateWatcher).toHaveBeenCalledTimes(1));
-
+  it('transitions to error phase when initial createLivePortfolio rejects', async () => {
+    mockCreateLivePortfolio.mockRejectedValueOnce(new Error('disk boom'));
+    const { lastFrame, unmount } = render(<Harness scanDirs={['/x']} />);
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain('error:0:0');
+      expect(latestStore?.error).toBe('disk boom');
+    });
     unmount();
-    await vi.waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
+  });
+
+  it('closes the portfolio on unmount, including unmount during async init', async () => {
+    let resolveInit!: (p: LivePortfolio) => void;
+    mockCreateLivePortfolio.mockImplementationOnce(
+      () =>
+        new Promise<LivePortfolio>((resolve) => {
+          resolveInit = resolve;
+        }),
+    );
+
+    const { unmount } = render(<Harness scanDirs={['/x']} />);
+    await vi.waitFor(() => expect(mockCreateLivePortfolio).toHaveBeenCalledTimes(1));
+
+    // Unmount before createLivePortfolio resolves
+    unmount();
+    resolveInit(fake.portfolio);
+
+    await vi.waitFor(() => expect(fake.closeSpy).toHaveBeenCalledTimes(1));
   });
 });

@@ -13,6 +13,7 @@ import { resolveLayout } from './layout.js';
 
 interface Props {
   scanDirs: string[];
+  watchConfig?: boolean;
 }
 
 /**
@@ -29,8 +30,8 @@ interface Props {
  * Space toggles the session history; q / Ctrl+C exit. The focused pane gets a
  * cyan border.
  */
-export function App({ scanDirs }: Props) {
-  const store = useStore(scanDirs);
+export function App({ scanDirs, watchConfig }: Props) {
+  const store = useStore(scanDirs, { watchConfig });
   const featureDetail = useFeatureDetail(
     store.selectedProject,
     store.selectedFeature,
