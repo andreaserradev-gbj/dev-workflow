@@ -463,6 +463,12 @@ Checkpoints and resumes are now powered by deterministic CLI commands instead of
 
 <!-- GITHUB-RELEASES-START -->
 
+## v1.45.1 - 2026-12-08
+
+### Changed
+
+- **`/hc-watch` — audit worker output and diffs instead of re-running passing checks.** Stopped re-running verification commands whose passing output is already visible in `hc read`, eliminating duplicated test/build time during supervision. The loop now skims worker progress on `hc wait` timeouts to spot stalls or mid-turn drift, audits visible command output alongside `git status` and `git diff` for scope drift, bugs, or stale checks, runs a targeted check itself only when evidence is missing, truncated, stale, or contradicted, and reviews the full phase diff before requesting the local commit at the phase gate.
+
 ## v1.45.0 - 2026-12-07
 
 ### Added
