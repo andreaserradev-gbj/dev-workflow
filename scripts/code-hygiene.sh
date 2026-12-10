@@ -29,16 +29,16 @@ repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$repo_root" || exit 1
 
 # --- Configuration ----------------------------------------------------------
-# Baseline re-measured 2026-07-05: core 0 + cli 0 + dashboard 13 + tui 1 = 14.
-#   - Was 16 (captured 2026-06-23); the dashboard dropped to 13 as Phase-4 dedup
-#     work (buildFeatureDetail hoist) removed unused exports/types.
+# Baseline re-measured 2026-12-10: core 0 + cli 0 + dashboard 6 + tui 1 = 7.
+#   - Was 14 (2026-07-05); dropped to 7 after deleting the 5 dashboard server
+#     pass-through modules and unused DashboardConfig re-export in core-architecture-deepening.
 #   - dev-dashboard-tui adds 1: the StorePhase type is exported for API symmetry with
 #     Store/FilterKey but only used in-module. It's grandfathered rather than
 #     de-exported because de-exporting a *type* changes no emitted JS, so the bundle
 #     stays byte-identical and the pre-commit bundle-freshness gate can't tell that
-#     type-only edit from a stale bundle — it would false-block. Net floor: 14.
+#     type-only edit from a stale bundle — it would false-block. Net floor: 7.
 # Override with an env var for a quick what-if, e.g. KNIP_BASELINE_ISSUES=0.
-KNIP_BASELINE_ISSUES=${KNIP_BASELINE_ISSUES:-14}
+KNIP_BASELINE_ISSUES=${KNIP_BASELINE_ISSUES:-7}
 KNIP_PKGS="tools/dev-workflow-core tools/dev-workflow-cli tools/dev-dashboard tools/dev-dashboard-tui"
 JSCPD_PATHS="tools/dev-workflow-core/src tools/dev-workflow-cli/src tools/dev-dashboard/src tools/dev-dashboard-tui/src"
 # Pinned EXACTLY (not by major range): this gate blocks pushes, so it must be
