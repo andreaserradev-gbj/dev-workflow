@@ -40,6 +40,7 @@ curl -fsSL https://github.com/andreaserradev-gbj/dev-workflow/archive/refs/heads
 | `dev-dashboard-tui` | Print the command to launch the terminal-native dashboard (Ink TUI) — responsive panes: a fixed 60-column detail, the rail narrowing then hiding, and a one-line feature strip on narrow terminals |
 | `dev-wiki` | Generate a cross-project markdown wiki from `.dev/` PRDs |
 | `hc-watch` | Watch and coordinate a coding agent in a Herdr desktop (`herdr-core` / `hc`) terminal implementing a plan |
+| `dev-explain-code` | Open cited project code in the Herdr desktop Neovim sidebar (`herdr-nvim`) without stealing focus while explaining it in chat |
 
 Codex activates a skill when you mention it by name ("use dev-plan"), when the task matches its description, or when you invoke it explicitly.
 
@@ -52,6 +53,8 @@ The CLI-backed skills (`dev-plan`, `dev-checkpoint`, `dev-resume`, `dev-review`,
 `dev-orchestrator` runs each phase itself in the session it is invoked from — it pages you only for anomalies (a verification failing without a fix, an architectural preference call, an external or irreversible action, missing key files, a drifted branch). No extra agent tooling is required; it shells out to the same bundled `node` CLI as the other CLI-backed skills.
 
 `hc-watch` is an optional, script-free helper for Herdr desktop (`herdr-core`) users. It requires the `hc` CLI on `PATH` and stops cleanly if `hc` is not installed.
+
+`dev-explain-code` is an optional, script-free helper for Herdr desktop users with [herdr-nvim](https://github.com/ChmaraX/herdr-nvim) installed. When `herdr-nvim` is absent, it falls back cleanly to explaining code inline in chat.
 
 ## Manage
 

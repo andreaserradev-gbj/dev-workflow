@@ -48,6 +48,8 @@ plugins/dev-workflow/           # Plugin package
       scripts/discover.sh, validate.sh, dev-workflow.cjs
     hc-watch/
       SKILL.md
+    dev-explain-code/
+      SKILL.md
 # Generated in user's project (not in plugin repo)
 .dev/wrapup-feedback.json        # Wrapup feedback history (auto-compacting)
 .codex/

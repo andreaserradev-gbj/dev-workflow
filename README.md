@@ -3,7 +3,7 @@
 # dev-workflow
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.46.0-green.svg)](.claude-plugin/marketplace.json)
+[![Version](https://img.shields.io/badge/version-1.47.0-green.svg)](.claude-plugin/marketplace.json)
 [![AgentSkills.io](https://img.shields.io/badge/standard-AgentSkills.io-purple.svg)](https://agentskills.io)
 
 **AI coding agents start every session from zero. Your architecture shouldn't.**
@@ -350,6 +350,18 @@ An optional, script-free helper for users running a worker coding agent inside a
 ```
 /hc-watch
 /hc-watch relay-only
+```
+
+### `/dev-explain-code` — Show code in the Herdr Neovim sidebar
+
+An optional, script-free helper for Herdr desktop users with the [herdr-nvim](https://github.com/ChmaraX/herdr-nvim) sidebar mod installed. When you ask to show or open code in Neovim (or invoke `/dev-explain-code [file:line or question]`), the agent keeps the explanation in chat while jumping your persistent Neovim sidebar to the exact file and line without stealing focus (`herdr-nvim open --no-focus`):
+
+- Read-only and script-free: verifies the target file exists inside the project root, then calls the installed `herdr-nvim` launcher directly
+- Keeps focus in the agent pane so follow-ups ("show me the next function", or `<leader>ac` → `<leader>aS` review comments from Neovim) flow back and forth cleanly
+- Degrades cleanly: if `herdr-nvim` is not installed (or `herdr-app` is not running), skips the sidebar call and explains inline in chat; plain "explain that code" requests without an editor mention are left alone
+
+```
+/dev-explain-code scripts/setup.sh:6
 ```
 
 ---
